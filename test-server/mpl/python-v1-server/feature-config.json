@@ -6,7 +6,5 @@
     "static-keyring",
     "aws-kms"
   ],
-  "unsupportedFeatures": [
-    "multi"
-  ]
+  "unsupportedFeatures": ["multi"]
 }
