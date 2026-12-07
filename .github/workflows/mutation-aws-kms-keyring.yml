@@ -40,5 +40,3 @@ jobs:
       skip-methods: "_typeDescriptor|Default|toString|equals|hashCode|create(_.*)?|is_.*|dtor_.*|AllSingletonConstructors"
       reasons: mpl/test-server/config/mutation-reasons/aws-kms-keyring.json
       aws-role-arn: arn:aws:iam::370957321024:role/GitHub-CI-MPL-Dafny-Role-us-west-2
-    secrets:
-      repo-pat: ${{ secrets.AWS_CRYPTO_TOOLS_REPO }}
