@@ -118,7 +118,8 @@ jobs:
           cargo test --release -- --nocapture
           if [ -n "${LOCAL_COVERAGE:-}" ]; then
             export RUSTUP_TOOLCHAIN="$LOCAL_COVERAGE_TOOLCHAIN"
-            source <(cargo llvm-cov show-env --sh --branch)
+            source <(cargo llvm-cov show-env --sh)
+            export RUSTFLAGS="$RUSTFLAGS -Zcoverage-options=branch"
           fi
           cargo test -- --nocapture
 
@@ -131,8 +132,8 @@ jobs:
         working-directory: ./${{ matrix.library }}/runtimes/rust
         run: |
           export RUSTUP_TOOLCHAIN="$LOCAL_COVERAGE_TOOLCHAIN"
-          source <(cargo llvm-cov show-env --sh --branch)
-          cargo llvm-cov report --lcov --branch --output-path "$RUNNER_TEMP/local-coverage/rust.lcov"
+          source <(cargo llvm-cov show-env --sh)
+          cargo llvm-cov report --lcov --output-path "$RUNNER_TEMP/local-coverage/rust.lcov"
           python3 "$GITHUB_WORKSPACE/.github/scripts/coverage_lcov.py" lcov \
             "$RUNNER_TEMP/local-coverage/rust.lcov" "$RUNNER_TEMP/local-coverage/mpl-rust-dafny.lcov" \
             --keep ${{ matrix.library }}/runtimes/rust/ \
