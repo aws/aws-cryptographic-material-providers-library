@@ -93,15 +93,29 @@ def _is_library_error(exc):
     ValueError from one of its input checks. Anything else is a crash.
 
     The generated client raises ``ServiceError(e) from e`` for any exception its Dafny
-    code raises, so a library error caused by a crash (an IndexError, say) is a crash."""
+    code raises, so a library error caused by a crash in that code (an IndexError, say)
+    is a crash."""
     if type(exc).__module__.split(".")[0] in _LIBRARY_PACKAGES:
-        return exc.__cause__ is None or _is_library_error(exc.__cause__)
+        return not _crashed_in_dafny_code(exc.__cause__)
     if isinstance(exc, ValueError) and exc.__traceback__ is not None:
         frame = exc.__traceback__
         while frame.tb_next is not None:
             frame = frame.tb_next
         return frame.tb_frame.f_globals.get("__name__", "").split(".")[0] in _LIBRARY_PACKAGES
     return False
+
+
+def _crashed_in_dafny_code(cause):
+    """Whether `cause` is an error that is not the library's, raised in its Dafny-generated code.
+
+    The client's input conversion raises an AttributeError for a missing required input;
+    that is how it rejects the input, not a crash."""
+    if cause is None or _is_library_error(cause) or cause.__traceback__ is None:
+        return False
+    frame = cause.__traceback__
+    while frame.tb_next is not None:
+        frame = frame.tb_next
+    return ".internaldafny." in frame.tb_frame.f_globals.get("__name__", "")
 
 
 _ESDK_POLICY_PREFIX = "ESDK_"
