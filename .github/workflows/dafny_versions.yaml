@@ -28,7 +28,7 @@ jobs:
       verifyVersion: ${{ steps.read_property.outputs.dafnyVerifyVersion }}
       rustVersion: ${{ steps.read_property.outputs.dafnyRustVersion }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
       # No Docker action here: CodeBuild runners share IPs, so pulls from Docker Hub hit its rate limit.
       - name: Read version from Properties-file
         id: read_property
