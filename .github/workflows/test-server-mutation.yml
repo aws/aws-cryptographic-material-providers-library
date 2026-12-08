@@ -32,7 +32,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       java: ${{ steps.read.outputs.java }}
-      rust-dafny: ${{ steps.read.outputs.rust-dafny }}
+      generated: ${{ steps.read.outputs.generated }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -44,10 +44,12 @@ jobs:
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
           import json
           components = json.load(open(".github/test-server-mutation.json"))["components"]
-          for language in ("java", "rust-dafny"):
-              entries = [{"component": c["component"], "tests": c["tests"], "reasons": c.get("reasons", ""), **c[language]}
-                         for c in components if language in c]
-              print("%s=%s" % (language, json.dumps(entries)))
+          def entries(language):
+              return [{"component": c["component"], "tests": c["tests"], "reasons": c.get("reasons", ""),
+                       "language": language, **c[language]} for c in components if language in c]
+          print("java=%s" % json.dumps(entries("java")))
+          # The Rust and Go that Dafny generates are committed, so one workflow mutates both.
+          print("generated=%s" % json.dumps(entries("rust-dafny") + entries("go")))
           PY
           cat "$GITHUB_OUTPUT"
 
@@ -78,20 +80,21 @@ jobs:
       reasons: ${{ matrix.reasons }}
       aws-role-arn: arn:aws:iam::370957321024:role/GitHub-CI-MPL-Dafny-Role-us-west-2
 
-  rust-dafny:
-    name: rust-dafny ${{ matrix.component }}
+  generated:
+    name: ${{ matrix.language }} ${{ matrix.component }}
     needs: components
-    if: needs.components.outputs.rust-dafny != '[]'
+    if: needs.components.outputs.generated != '[]'
     strategy:
       fail-fast: false
       matrix:
-        include: ${{ fromJSON(needs.components.outputs.rust-dafny) }}
+        include: ${{ fromJSON(needs.components.outputs.generated) }}
     # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
-    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-rust-dafny-reusable.yml@lucmcdon/test-server-infra
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-mpl-reusable.yml@lucmcdon/test-server-infra
     with:
       runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
       commons-ref: lucmcdon/test-server-infra
       library: mpl
+      language: ${{ matrix.language }}
       component: ${{ matrix.component }}
       tests: ${{ matrix.tests }}
       only: ${{ matrix.only }}
