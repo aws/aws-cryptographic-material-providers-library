@@ -32,9 +32,9 @@ permissions:
 jobs:
   test-server:
     name: TestServer
-    uses: aws/aws-crypto-tools-commons/.github/workflows/primitives-test-server-reusable.yml@main
+    # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
+    uses: aws/aws-crypto-tools-commons/.github/workflows/primitives-test-server-reusable.yml@lucmcdon/test-server-infra
     with:
+      commons-ref: lucmcdon/test-server-infra
       checkout-languages: java,net,python,go,rust-dafny
       runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
-    secrets:
-      repo-pat: ${{ secrets.AWS_CRYPTO_TOOLS_REPO }}
