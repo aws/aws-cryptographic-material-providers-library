@@ -5,7 +5,8 @@
 // MaterialProviders client, and encode the response. Keyrings and CMMs are
 // held in typed registries behind UUID handles; a handle is only looked up in
 // the registry of the kind the operation expects. A library failure becomes an
-// MPLClientError; a malformed request or bad handle a GenericServerError.
+// MPLClientError; a malformed request or bad handle a GenericServerError; and
+// anything else the library throws, such as a NullReferenceException, a LibraryCrash.
 
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -524,7 +525,7 @@ internal sealed class Handlers
             : throw ServerErrorException.Generic($"unknown {member}: {id}");
     }
 
-    /// Anything the MPL throws is the MPL's rejection.
+    /// What the MPL throws is its rejection, or a crash.
     private static T Call<T>(Func<T> call)
     {
         try
@@ -535,9 +536,25 @@ internal sealed class Handlers
         {
             throw;
         }
-        catch (Exception e)
+        catch (Exception e) when (IsLibraryError(e))
         {
             throw ServerErrorException.Mpl(e.Message);
         }
+        catch (Exception e)
+        {
+            throw ServerErrorException.Crash(e);
+        }
+    }
+
+    /// Whether the MPL threw this on purpose: one of its own exceptions, an AWS
+    /// SDK exception from a client it called, or an ArgumentException from one of
+    /// its input checks.
+    private static bool IsLibraryError(Exception e)
+    {
+        static bool Library(string ns) =>
+            ns != null && (ns.StartsWith("AWS.Cryptography", StringComparison.Ordinal)
+                || ns.StartsWith("Amazon", StringComparison.Ordinal));
+        return Library(e.GetType().Namespace)
+            || (e is ArgumentException && Library(e.TargetSite?.DeclaringType?.Namespace));
     }
 }
