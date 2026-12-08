@@ -60,6 +60,10 @@ func newHandler(state *appState) http.Handler {
 			dumpCoverage(w, r)
 			return
 		}
+		if r.URL.Path == "/control/mutant" && setMutant != nil {
+			setMutant(w, r)
+			return
+		}
 		status, body := dispatch(state, r)
 		w.Header().Set("smithy-protocol", smithyProtocol)
 		w.Header().Set("Content-Type", cborContentType)

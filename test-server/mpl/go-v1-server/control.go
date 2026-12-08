@@ -14,6 +14,10 @@ import (
 
 var coverageLock sync.Mutex
 
+// setMutant answers POST /control/mutant: it turns on the mutant whose id is
+// the body. Only the mutation tool's build, with the testserver_mutants tag, sets it.
+var setMutant http.HandlerFunc
+
 // dumpCoverage answers POST /control/coverage: it writes the coverage counters
 // to the directory named in the body, then sets them all to zero. The runner
 // calls it after each test, so each directory holds the lines one test ran.
