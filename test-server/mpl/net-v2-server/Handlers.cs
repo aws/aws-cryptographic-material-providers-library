@@ -554,7 +554,17 @@ internal sealed class Handlers
         static bool Library(string ns) =>
             ns != null && (ns.StartsWith("AWS.Cryptography", StringComparison.Ordinal)
                 || ns.StartsWith("Amazon", StringComparison.Ordinal));
-        return Library(e.GetType().Namespace)
-            || (e is ArgumentException && Library(e.TargetSite?.DeclaringType?.Namespace));
+        // The MPL's generated code can wrap an AWS SDK exception in a SystemException, with the SDK
+        // exception as its inner exception or only in its message.
+        for (var x = e; x != null; x = x.InnerException)
+        {
+            if (Library(x.GetType().Namespace)
+                || (x is ArgumentException && Library(x.TargetSite?.DeclaringType?.Namespace))
+                || (x.GetType() == typeof(SystemException) && Library(x.Message)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }
