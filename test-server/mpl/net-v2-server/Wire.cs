@@ -86,7 +86,9 @@ internal sealed class WireServer : IDisposable
 
     private void Handle(HttpListenerContext context)
     {
-        var (status, body) = Dispatch(context.Request);
+        var (status, body) = context.Request.Url?.AbsolutePath == "/control/mutant"
+            ? SetMutant(context.Request)
+            : Dispatch(context.Request);
         var response = context.Response;
         try
         {
@@ -104,6 +106,27 @@ internal sealed class WireServer : IDisposable
         {
             response.Abort();
         }
+    }
+
+    // Answers POST /control/mutant: turns on the mutant whose id is the body. The mutation tool adds
+    // TestServerMutant.MutantSwitch to its copy of the library, so this server finds it by name and has
+    // no switch otherwise.
+    private static (int Status, byte[] Body) SetMutant(HttpListenerRequest request)
+    {
+        var type = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetType("TestServerMutant.MutantSwitch"))
+            .FirstOrDefault(t => t != null);
+        if (type == null)
+        {
+            return (404, System.Text.Encoding.UTF8.GetBytes("this server has no mutant switch"));
+        }
+        using var reader = new StreamReader(request.InputStream);
+        if (!int.TryParse(reader.ReadToEnd().Trim(), out var id))
+        {
+            return (400, System.Text.Encoding.UTF8.GetBytes("bad mutant id"));
+        }
+        type.GetMethod("Set")!.Invoke(null, new object[] { id });
+        return (200, Array.Empty<byte>());
     }
 
     // Runs one operation and returns the HTTP status and CBOR body. Every
