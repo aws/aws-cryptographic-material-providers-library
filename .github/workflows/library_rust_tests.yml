@@ -119,7 +119,7 @@ jobs:
           if [ -n "${LOCAL_COVERAGE:-}" ]; then
             export RUSTUP_TOOLCHAIN="$LOCAL_COVERAGE_TOOLCHAIN"
             source <(cargo llvm-cov show-env --sh)
-            export RUSTFLAGS="$RUSTFLAGS -Zcoverage-options=branch"
+            export RUSTFLAGS="${RUSTFLAGS:-} -Zcoverage-options=branch"
           fi
           cargo test -- --nocapture
 
