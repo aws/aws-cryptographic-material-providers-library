@@ -54,6 +54,13 @@ def lcov_counts(path, base, branches):
                 ids = taken.setdefault(int(number), {})
                 count = 0 if count == "-" else int(count)
                 ids[(block, branch)] = max(ids.get((block, branch), 0), count)
+    # llvm-cov leaves out the DA record of some lines that have branches
+    # (https://github.com/rust-lang/rust/issues/123567). Such a line ran as
+    # often as its most taken branch.
+    for name, lines in branches.items():
+        for number, ids in lines.items():
+            if number not in counts[name]:
+                counts[name][number] = max(ids.values())
     return counts
 
 
