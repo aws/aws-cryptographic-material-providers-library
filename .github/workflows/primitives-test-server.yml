@@ -37,4 +37,6 @@ jobs:
     with:
       commons-ref: lucmcdon/test-server-infra
       checkout-languages: java,net,python,go,rust-dafny
+      # The languages this repository holds. Their pairs run, and their servers record which lines each test runs.
+      focus: java,net,python,go,rust-dafny
       runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
