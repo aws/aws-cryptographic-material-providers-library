@@ -6,7 +6,8 @@
 Each handler takes the decoded rpcv2Cbor request map, calls the client, and
 returns the response member map. A malformed request or bad handle raises
 ``ServerError`` (serialized as ``GenericServerError``); a failure raised by the
-MPL raises ``MplError`` (serialized as ``MPLClientError``).
+MPL raises ``MplError`` (serialized as ``MPLClientError``); anything else the MPL
+raises, such as an AttributeError, raises ``LibraryCrash``.
 
 Keyrings and CMMs live in typed registries behind UUID handles. A handle is only
 looked up in the registry of the kind the operation expects, so a wrong-kind
@@ -53,6 +54,33 @@ class MplError(Exception):
     """Failure raised by the Material Providers Library."""
 
 
+class LibraryCrash(Exception):
+    """The MPL raised something that is not one of its errors, such as a TypeError."""
+
+
+# Errors from these packages are the MPL's own, or the AWS SDK's for a client it called.
+_LIBRARY_PACKAGES = {
+    "aws_cryptographic_material_providers",
+    "aws_cryptography_primitives",
+    "smithy_dafny_standard_library",
+    "botocore",
+    "boto3",
+}
+
+
+def _is_library_error(exc):
+    """Whether the MPL raised `exc` on purpose: one of its errors, an AWS SDK error, or a
+    ValueError from one of its input checks. Anything else is a crash."""
+    if type(exc).__module__.split(".")[0] in _LIBRARY_PACKAGES:
+        return True
+    if isinstance(exc, ValueError) and exc.__traceback__ is not None:
+        frame = exc.__traceback__
+        while frame.tb_next is not None:
+            frame = frame.tb_next
+        return frame.tb_frame.f_globals.get("__name__", "").split(".")[0] in _LIBRARY_PACKAGES
+    return False
+
+
 _ESDK_POLICY_PREFIX = "ESDK_"
 
 _CLIENT = AwsCryptographicMaterialProviders(MaterialProvidersConfig())
@@ -68,13 +96,15 @@ _SUITE_NAME_BY_HEX = {value: name for name, value in _SUITE_HEX_BY_NAME.items()}
 
 
 def _call(function, *args):
-    """Run an MPL call; anything it raises is the MPL's rejection."""
+    """Run an MPL call; what it raises is the MPL's rejection or a crash."""
     try:
         return function(*args)
-    except (ServerError, MplError):
+    except (ServerError, MplError, LibraryCrash):
         raise
     except Exception as exc:  # noqa: BLE001
-        raise MplError(str(exc)) from exc
+        if _is_library_error(exc):
+            raise MplError(str(exc)) from exc
+        raise LibraryCrash("%s: %s" % (type(exc).__name__, exc)) from exc
 
 
 _SUITE_INFO = {

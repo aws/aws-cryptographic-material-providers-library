@@ -4,8 +4,8 @@
 
 Routes ``POST /service/MPLTestServer/operation/<Op>``, decodes the CBOR
 request body, dispatches to the operation handler, and encodes the CBOR response.
-Each outcome is a modeled success response, a ``GenericServerError``, or an
-``MPLClientError``; the two errors serialize as a CBOR map carrying the
+Each outcome is a modeled success response, a ``GenericServerError``, an
+``MPLClientError`` or a ``LibraryCrash``; the errors serialize as a CBOR map carrying the
 ``__type`` discriminator (the error's absolute shape id) so the generated Java
 Test_Client maps them back to the modeled type.
 """
@@ -14,11 +14,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cbor2
 
-from .mpl_bridge import OPERATIONS, MplError, ServerError
+from . import control
+from .mpl_bridge import OPERATIONS, LibraryCrash, MplError, ServerError
 
 _NAMESPACE = "aws.cryptography.mpl.testserver"
 _GENERIC_SERVER_ERROR = _NAMESPACE + "#GenericServerError"
 _MPL_CLIENT_ERROR = _NAMESPACE + "#MPLClientError"
+_LIBRARY_CRASH = _NAMESPACE + "#LibraryCrash"
 _SERVICE = "MPLTestServer"
 _SMITHY_PROTOCOL = "rpc-v2-cbor"
 _CBOR_CONTENT_TYPE = "application/cbor"
@@ -50,10 +52,22 @@ def _make_handler():
             self.end_headers()
             self.wfile.write(body)
 
+        def _send_text(self, status, message):
+            body = message.encode()
+            self.send_response(status)
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
         def _send_error(self, type_id, message):
             self._send_cbor(400, {"__type": type_id, "message": message})
 
         def do_POST(self):  # noqa: N802
+            if self.path == "/control/coverage":
+                length = int(self.headers.get("Content-Length") or 0)
+                status, message = control.dump_coverage(self.rfile.read(length).decode())
+                self._send_text(status, message)
+                return
             service, operation = _route(self.path)
             if service != _SERVICE:
                 self._send_error(
@@ -82,6 +96,8 @@ def _make_handler():
                 self._send_error(_GENERIC_SERVER_ERROR, str(exc))
             except MplError as exc:
                 self._send_error(_MPL_CLIENT_ERROR, str(exc))
+            except LibraryCrash as exc:
+                self._send_error(_LIBRARY_CRASH, str(exc))
             except Exception as exc:  # noqa: BLE001
                 self._send_error(
                     _GENERIC_SERVER_ERROR, f"unexpected server error: {exc}"
