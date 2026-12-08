@@ -63,9 +63,13 @@ def _make_handler():
             self._send_cbor(400, {"__type": type_id, "message": message})
 
         def do_POST(self):  # noqa: N802
-            if self.path == "/control/coverage":
+            if self.path in ("/control/coverage", "/control/mutant"):
                 length = int(self.headers.get("Content-Length") or 0)
-                status, message = control.dump_coverage(self.rfile.read(length).decode())
+                body = self.rfile.read(length).decode()
+                if self.path == "/control/coverage":
+                    status, message = control.dump_coverage(body)
+                else:
+                    status, message = control.set_mutant(body)
                 self._send_text(status, message)
                 return
             service, operation = _route(self.path)
