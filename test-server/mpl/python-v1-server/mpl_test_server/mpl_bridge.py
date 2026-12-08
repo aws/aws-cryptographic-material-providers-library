@@ -90,12 +90,15 @@ def _crashed_in_dafny_code(cause):
 
     The client's input conversion raises an AttributeError for a missing required input;
     that is how it rejects the input, not a crash."""
-    if cause is None or _is_library_error(cause) or cause.__traceback__ is None:
+    if cause is None or _is_library_error(cause):
         return False
+    # The innermost frame can be in the Dafny runtime (_dafny), so look at every frame.
     frame = cause.__traceback__
-    while frame.tb_next is not None:
+    while frame is not None:
+        if ".internaldafny." in frame.tb_frame.f_globals.get("__name__", ""):
+            return True
         frame = frame.tb_next
-    return ".internaldafny." in frame.tb_frame.f_globals.get("__name__", "")
+    return False
 
 
 _ESDK_POLICY_PREFIX = "ESDK_"
