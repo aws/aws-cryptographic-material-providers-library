@@ -11,13 +11,15 @@ using System.Net;
 
 namespace MplTestServer;
 
-// One of the two modeled TestServer errors: GenericServerError for framework
+// One of the modeled TestServer errors: GenericServerError for framework
 // failures (bad headers, unknown operation, malformed input, bad handle),
-// MPLClientError for a failure raised by the Material Providers Library.
+// MPLClientError for a failure raised by the Material Providers Library, and
+// LibraryCrash when the MPL throws something that is not one of its errors.
 internal sealed class ServerErrorException : Exception
 {
     internal const string GenericType = "aws.cryptography.mpl.testserver#GenericServerError";
     internal const string MplType = "aws.cryptography.mpl.testserver#MPLClientError";
+    internal const string CrashType = "aws.cryptography.mpl.testserver#LibraryCrash";
 
     internal string TypeId { get; }
 
@@ -48,6 +50,8 @@ internal sealed class ServerErrorException : Exception
         var messages = collected is { Count: > 0 } ? collected.Select(error => error.Message).ToList() : null;
         return new(MplType, e.Message, messages);
     }
+
+    internal static ServerErrorException Crash(Exception thrown) => new(CrashType, $"{thrown.GetType().FullName}: {thrown.Message}");
 }
 
 internal sealed class WireServer : IDisposable
@@ -122,8 +126,8 @@ internal sealed class WireServer : IDisposable
     }
 
     // Runs one operation and returns the HTTP status and CBOR body. Every
-    // outcome is a modeled success response, a GenericServerError, or an
-    // MPLClientError.
+    // outcome is a modeled success response, a GenericServerError, an
+    // MPLClientError, or a LibraryCrash.
     private (int Status, byte[] Body) Dispatch(HttpListenerRequest request)
     {
         try
