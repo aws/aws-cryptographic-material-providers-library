@@ -48,8 +48,8 @@ jobs:
               return [{"component": c["component"], "tests": c["tests"], "reasons": c.get("reasons", ""),
                        "language": language, **c[language]} for c in components if language in c]
           print("java=%s" % json.dumps(entries("java")))
-          # The Rust and Go that Dafny generates are committed, so one workflow mutates both.
-          print("generated=%s" % json.dumps(entries("rust-dafny") + entries("go")))
+          # One reusable workflow mutates the rust-dafny, Go, Python and .NET MPL.
+          print("generated=%s" % json.dumps(entries("rust-dafny") + entries("go") + entries("python") + entries("net")))
           PY
           cat "$GITHUB_OUTPUT"
 
