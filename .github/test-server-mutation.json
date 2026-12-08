@@ -7,6 +7,15 @@
         "only": "*/dafny-generated/RawAESKeyring_Compile/*",
         "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateRawAesKeyring"
       }
+    },
+    {
+      "component": "aws-kms-keyring",
+      "tests": "AwsKmsKeyringTest",
+      "reasons": "mpl/test-server/config/mutation-reasons/aws-kms-keyring.json",
+      "java": {
+        "only": "*/dafny-generated/AwsKmsKeyring_Compile/*,*/dafny-generated/AwsArnParsing_Compile/*,*/dafny-generated/AwsKmsUtils_Compile/*",
+        "roots": "AwsKmsKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateAwsKmsKeyring"
+      }
     }
   ]
 }
