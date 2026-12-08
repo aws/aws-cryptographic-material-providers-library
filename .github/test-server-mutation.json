@@ -14,6 +14,14 @@
       "go": {
         "only": "RawAESKeyring",
         "roots": "RawAESKeyring.*,AwsCryptographyMaterialProvidersOperations.CompanionStruct_Default___.CreateRawAesKeyring"
+      },
+      "python": {
+        "only": "RawAESKeyring",
+        "roots": "RawAESKeyring.*,AwsCryptographyMaterialProvidersOperations.default__.CreateRawAesKeyring"
+      },
+      "net": {
+        "only": "RawAESKeyring_Compile",
+        "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateRawAesKeyring"
       }
     },
     {

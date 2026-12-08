@@ -90,9 +90,12 @@ _LIBRARY_PACKAGES = {
 
 def _is_library_error(exc):
     """Whether the MPL raised `exc` on purpose: one of its errors, an AWS SDK error, or a
-    ValueError from one of its input checks. Anything else is a crash."""
+    ValueError from one of its input checks. Anything else is a crash.
+
+    The generated client raises ``ServiceError(e) from e`` for any exception its Dafny
+    code raises, so a library error caused by a crash (an IndexError, say) is a crash."""
     if type(exc).__module__.split(".")[0] in _LIBRARY_PACKAGES:
-        return True
+        return exc.__cause__ is None or _is_library_error(exc.__cause__)
     if isinstance(exc, ValueError) and exc.__traceback__ is not None:
         frame = exc.__traceback__
         while frame.tb_next is not None:
