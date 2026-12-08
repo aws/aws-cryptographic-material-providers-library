@@ -1,0 +1,12 @@
+{
+  "components": [
+    {
+      "component": "raw-aes-keyring",
+      "tests": "RawAesKeyringTest",
+      "java": {
+        "only": "*/dafny-generated/RawAESKeyring_Compile/*",
+        "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateRawAesKeyring"
+      }
+    }
+  ]
+}
