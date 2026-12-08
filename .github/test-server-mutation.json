@@ -6,6 +6,10 @@
       "java": {
         "only": "*/dafny-generated/RawAESKeyring_Compile/*",
         "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateRawAesKeyring"
+      },
+      "rust-dafny": {
+        "only": "_RawAESKeyring_Compile",
+        "roots": "_RawAESKeyring_Compile::*,_AwsCryptographyMaterialProvidersOperations_Compile::CreateRawAesKeyring"
       }
     }
   ]
