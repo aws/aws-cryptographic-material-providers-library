@@ -39,6 +39,14 @@
       "go": {
         "only": "AwsKmsKeyring,AwsArnParsing,AwsKmsUtils",
         "roots": "AwsKmsKeyring.*,AwsCryptographyMaterialProvidersOperations.CompanionStruct_Default___.CreateAwsKmsKeyring"
+      },
+      "python": {
+        "only": "AwsKmsKeyring,AwsArnParsing,AwsKmsUtils",
+        "roots": "AwsKmsKeyring.*,AwsCryptographyMaterialProvidersOperations.default__.CreateAwsKmsKeyring"
+      },
+      "net": {
+        "only": "AwsKmsKeyring_Compile,AwsArnParsing_Compile,AwsKmsUtils_Compile",
+        "roots": "AwsKmsKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateAwsKmsKeyring"
       }
     }
   ]
