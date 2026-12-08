@@ -19,6 +19,10 @@
       "java": {
         "only": "*/dafny-generated/AwsKmsKeyring_Compile/*,*/dafny-generated/AwsArnParsing_Compile/*,*/dafny-generated/AwsKmsUtils_Compile/*",
         "roots": "AwsKmsKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateAwsKmsKeyring"
+      },
+      "rust-dafny": {
+        "only": "_AwsKmsKeyring_Compile,_AwsArnParsing_Compile,_AwsKmsUtils_Compile",
+        "roots": "_AwsKmsKeyring_Compile::*,_AwsCryptographyMaterialProvidersOperations_Compile::CreateAwsKmsKeyring"
       }
     }
   ]
