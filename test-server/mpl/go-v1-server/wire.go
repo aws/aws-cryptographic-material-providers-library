@@ -22,11 +22,12 @@ const (
 	errorNamespace   = "aws.cryptography.mpl.testserver"
 	genericErrorType = errorNamespace + "#GenericServerError"
 	mplErrorType     = errorNamespace + "#MPLClientError"
+	crashErrorType   = errorNamespace + "#LibraryCrash"
 	smithyProtocol   = "rpc-v2-cbor"
 	cborContentType  = "application/cbor"
 )
 
-// serverError is one of the two modeled TestServer errors.
+// serverError is one of the modeled TestServer errors.
 type serverError struct {
 	typeID  string
 	message string
@@ -45,10 +46,20 @@ func mplError(message string) *serverError {
 	return &serverError{typeID: mplErrorType, message: message}
 }
 
+// libraryCrash builds a LibraryCrash: the MPL panicked instead of returning
+// one of its errors.
+func libraryCrash(format string, args ...any) *serverError {
+	return &serverError{typeID: crashErrorType, message: fmt.Sprintf(format, args...)}
+}
+
 // newHandler builds the HTTP handler. Shared with tests so they drive the real
 // wire path.
 func newHandler(state *appState) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/control/coverage" {
+			dumpCoverage(w, r)
+			return
+		}
 		status, body := dispatch(state, r)
 		w.Header().Set("smithy-protocol", smithyProtocol)
 		w.Header().Set("Content-Type", cborContentType)
@@ -61,13 +72,12 @@ func newHandler(state *appState) http.Handler {
 }
 
 // dispatch runs one operation and returns the HTTP status and CBOR body. Every
-// outcome is a modeled success response, a GenericServerError, or an
-// MPLClientError; a panic from the generated bindings becomes a
-// GenericServerError.
+// outcome is a modeled success response, a GenericServerError, an
+// MPLClientError, or a LibraryCrash when the MPL panics.
 func dispatch(state *appState, r *http.Request) (status int, body []byte) {
 	defer func() {
 		if p := recover(); p != nil {
-			status, body = errorResponse(generic("unexpected server error: %v", p))
+			status, body = errorResponse(libraryCrash("panic: %v", p))
 		}
 	}()
 
