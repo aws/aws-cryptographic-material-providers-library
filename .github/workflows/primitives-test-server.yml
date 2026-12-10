@@ -26,12 +26,17 @@ on:
 permissions:
   contents: read
   actions: read
+  # Its resolve job reads this pull request's Test-Server-Override lines.
+  pull-requests: read
 
 jobs:
   test-server:
     name: TestServer
-    uses: aws/aws-crypto-tools-commons/.github/workflows/primitives-test-server-reusable.yml@main
+    # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
+    uses: aws/aws-crypto-tools-commons/.github/workflows/primitives-test-server-reusable.yml@lucmcdon/test-server-infra
     with:
+      commons-ref: lucmcdon/test-server-infra
       checkout-languages: java,net,python,go,rust-dafny
-    secrets:
-      repo-pat: ${{ secrets.AWS_CRYPTO_TOOLS_REPO }}
+      # The languages this repository holds. Their pairs run, and their servers record which lines each test runs.
+      focus: java,net,python,go,rust-dafny
+      runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
