@@ -5,7 +5,8 @@
 // MaterialProviders client, and encode the response. Keyrings and CMMs are
 // held in typed registries behind UUID handles; a handle is only looked up in
 // the registry of the kind the operation expects. A library failure becomes an
-// MPLClientError; a malformed request or bad handle a GenericServerError.
+// MPLClientError; a malformed request or bad handle a GenericServerError; and
+// anything else the library throws, such as a NullReferenceException, a LibraryCrash.
 
 using System.Collections.Concurrent;
 using System.Globalization;
@@ -130,11 +131,26 @@ internal sealed class Handlers
             KmsConfiguration = KmsConfigurationFromWire(Model.Map(request, "kmsConfiguration")),
             KmsClient = new AmazonKeyManagementServiceClient(
                 RegionEndpoint.GetBySystemName(Model.Str(request, "kmsClientRegion"))),
-            DdbClient = new AmazonDynamoDBClient(
-                RegionEndpoint.GetBySystemName(Model.Str(request, "ddbClientRegion"))),
+            DdbClient = new AmazonDynamoDBClient(DdbClientConfig(request)),
         };
         var keyStore = Call(() => new KeyStore(config));
         return Model.Write(new Dictionary<string, object> { ["keyStoreId"] = Register(_keyStores, keyStore) });
+    }
+
+    private static AmazonDynamoDBConfig DdbClientConfig(Dictionary<string, object> request)
+    {
+        var config = new AmazonDynamoDBConfig
+        {
+            RegionEndpoint = RegionEndpoint.GetBySystemName(Model.Str(request, "ddbClientRegion")),
+        };
+        if (Model.Present(request, "ddbEndpoint"))
+        {
+            // Setting ServiceURL clears RegionEndpoint, so AuthenticationRegion
+            // keeps the region requests are signed for.
+            config.ServiceURL = Model.Str(request, "ddbEndpoint");
+            config.AuthenticationRegion = Model.Str(request, "ddbClientRegion");
+        }
+        return config;
     }
 
     /// The model's KmsConfiguration union: exactly one member is set.
@@ -562,7 +578,7 @@ internal sealed class Handlers
             : throw ServerErrorException.Generic($"unknown {member}: {id}");
     }
 
-    /// Anything the MPL throws is the MPL's rejection.
+    /// What the MPL throws is its rejection, or a crash.
     private static T Call<T>(Func<T> call)
     {
         try
@@ -573,9 +589,35 @@ internal sealed class Handlers
         {
             throw;
         }
-        catch (Exception e)
+        catch (Exception e) when (IsLibraryError(e))
         {
             throw ServerErrorException.Mpl(e);
         }
+        catch (Exception e)
+        {
+            throw ServerErrorException.Crash(e);
+        }
+    }
+
+    /// Whether the MPL threw this on purpose: one of its own exceptions, an AWS
+    /// SDK exception from a client it called, or an ArgumentException from one of
+    /// its input checks.
+    private static bool IsLibraryError(Exception e)
+    {
+        static bool Library(string ns) =>
+            ns != null && (ns.StartsWith("AWS.Cryptography", StringComparison.Ordinal)
+                || ns.StartsWith("Amazon", StringComparison.Ordinal));
+        // The MPL's generated code can wrap an AWS SDK exception in a SystemException, with the SDK
+        // exception as its inner exception or only in its message.
+        for (var x = e; x != null; x = x.InnerException)
+        {
+            if (Library(x.GetType().Namespace)
+                || (x is ArgumentException && Library(x.TargetSite?.DeclaringType?.Namespace))
+                || (x.GetType() == typeof(SystemException) && Library(x.Message)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 }

@@ -63,12 +63,17 @@ public final class ServerMain {
       } catch (ModeledError e) {
         writeError(exchange, e);
       } catch (RuntimeException e) {
-        // Anything else was raised by the MPL (its modeled exceptions, or a
-        // builder rejecting the input it was handed).
-        writeError(
-          exchange,
-          ModeledError.mpl(messageOf(e), collectedErrors(e))
-        );
+        if (isMplError(e)) {
+          writeError(
+            exchange,
+            ModeledError.mpl(messageOf(e), collectedErrors(e))
+          );
+        } else {
+          writeError(exchange, ModeledError.crash(e));
+        }
+      } catch (Error e) {
+        // For example a StackOverflowError.
+        writeError(exchange, ModeledError.crash(e));
       }
     } finally {
       exchange.close();
@@ -153,6 +158,35 @@ public final class ServerMain {
       messages.add(messageOf(error));
     }
     return messages;
+  }
+
+  /**
+   * Whether the MPL raised this on purpose: one of its own exceptions, an AWS
+   * SDK exception from a client it called, or an IllegalArgumentException from
+   * one of its input builders. Anything else, such as a NullPointerException or
+   * a ClassCastException in the Dafny-generated code, is a crash.
+   */
+  private static boolean isMplError(RuntimeException e) {
+    String type = e.getClass().getName();
+    if (
+      type.startsWith("software.amazon.cryptography.") ||
+      type.startsWith("software.amazon.awssdk.")
+    ) {
+      return true;
+    }
+    if (!(e instanceof IllegalArgumentException)) {
+      return false;
+    }
+    StackTraceElement[] stack = e.getStackTrace();
+    if (stack.length == 0) {
+      return false;
+    }
+    // Dafny-generated classes sit in *_Compile packages or under .internaldafny.
+    String thrower = stack[0].getClassName();
+    return (
+      thrower.startsWith("software.amazon.cryptography.") &&
+      !thrower.contains(".internaldafny.")
+    );
   }
 
   private static String messageOf(RuntimeException e) {

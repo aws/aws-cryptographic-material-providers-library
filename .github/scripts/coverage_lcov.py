@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Copyright Amazon.com Inc. or its affiliates. All Rights Reserved.
 # SPDX-License-Identifier: Apache-2.0
-"""Write a library's unit test line coverage as lcov for the test server dashboard.
+"""Write a library's unit test line and branch coverage as lcov for the test server dashboard.
 
 The dashboard merges this report, line by line, with the coverage the
 cross-language test servers give the same commit, so every SF: path is made
@@ -17,12 +17,17 @@ prefix; --drop PREFIX removes them; --release-copy FROM=TO names a file under
 FROM by its copy under TO when the two files are identical, for test servers
 that run a committed copy of the generated code.
 A missing or empty input writes no report and exits 0.
+
+Branches: lcov keeps its BRDA records, Cobertura's condition-coverage and
+JaCoCo's covered and missed branches become BRDA records. Go's counters have
+no branches.
 """
 
 import argparse
 import filecmp
 import glob
 import os
+import re
 import subprocess
 import sys
 import xml.etree.ElementTree as ElementTree
@@ -30,23 +35,40 @@ import xml.etree.ElementTree as ElementTree
 ROOT = os.path.realpath(os.path.join(os.path.dirname(__file__), "..", ".."))
 
 
-def lcov_counts(path, base):
-    """{path: {line: hits}} from an lcov file; relative paths are under base."""
-    counts, hits = {}, None
+def lcov_counts(path, base, branches):
+    """{path: {line: hits}} from an lcov file; relative paths are under base.
+    Its BRDA records go in branches as {path: {line: {branch id: taken}}}."""
+    counts, hits, taken = {}, None, None
     with open(path) as f:
         for line in f:
             line = line.strip()
             if line.startswith("SF:"):
-                hits = counts.setdefault(os.path.join(base, line[3:]), {})
+                name = os.path.join(base, line[3:])
+                hits = counts.setdefault(name, {})
+                taken = branches.setdefault(name, {})
             elif line.startswith("DA:") and hits is not None:
                 number, count = line[3:].split(",")[:2]
                 hits[int(number)] = max(hits.get(int(number), 0), int(count))
+            elif line.startswith("BRDA:") and taken is not None:
+                number, block, branch, count = line[5:].split(",", 3)
+                ids = taken.setdefault(int(number), {})
+                count = 0 if count == "-" else int(count)
+                ids[(block, branch)] = max(ids.get((block, branch), 0), count)
+    # llvm-cov leaves out the DA record of some lines that have branches
+    # (https://github.com/rust-lang/rust/issues/123567). Such a line ran as
+    # often as its most taken branch.
+    for name, lines in branches.items():
+        for number, ids in lines.items():
+            if number not in counts[name]:
+                counts[name][number] = max(ids.values())
     return counts
 
 
-def cobertura_counts(path):
+def cobertura_counts(path, branches):
     """A line listed by several classes (a method's compiler-generated
-    classes) keeps the highest count."""
+    classes) keeps the highest count. condition-coverage reads "50% (1/2)":
+    covered of total branches, without saying which, so the covered ones are
+    listed first."""
     root = ElementTree.parse(path).getroot()
     bases = [source.text for source in root.iter("source") if source.text]
     counts = {}
@@ -56,9 +78,16 @@ def cobertura_counts(path):
             name = next((os.path.join(base, name) for base in bases
                          if os.path.exists(os.path.join(base, name))), name)
         hits = counts.setdefault(name, {})
+        taken = branches.setdefault(name, {})
         for line in cls.iter("line"):
             number = int(line.get("number"))
             hits[number] = max(hits.get(number, 0), int(line.get("hits")))
+            match = re.search(r"\((\d+)/(\d+)\)", line.get("condition-coverage", ""))
+            if line.get("branch", "").lower() == "true" and match:
+                covered, total = int(match.group(1)), int(match.group(2))
+                ids = taken.setdefault(number, {})
+                for i in range(total):
+                    ids[("0", str(i))] = max(ids.get(("0", str(i)), 0), 1 if i < covered else 0)
     return counts
 
 
@@ -107,9 +136,10 @@ def go_counts(coverdir, module_dirs):
     return counts
 
 
-def jacoco_counts(path, source_roots):
+def jacoco_counts(path, source_roots, branches):
     """A line counts as hit when JaCoCo covered one of its instructions;
-    JaCoCo keeps no hit counts."""
+    JaCoCo keeps no hit counts. A line's covered and missed branches don't
+    say which, so the covered ones are listed first."""
     counts = {}
     for package in ElementTree.parse(path).getroot().iter("package"):
         for sourcefile in package.findall("sourcefile"):
@@ -119,12 +149,17 @@ def jacoco_counts(path, source_roots):
             if name is None:
                 continue
             hits = counts.setdefault(name, {})
+            taken = branches.setdefault(name, {})
             for line in sourcefile.findall("line"):
-                hits[int(line.get("nr"))] = 1 if int(line.get("ci")) > 0 else 0
+                number = int(line.get("nr"))
+                hits[number] = 1 if int(line.get("ci")) > 0 else 0
+                covered, missed = int(line.get("cb", 0)), int(line.get("mb", 0))
+                if covered + missed:
+                    taken[number] = {("0", str(i)): 1 if i < covered else 0 for i in range(covered + missed)}
     return counts
 
 
-def write_report(counts, out, keep, drop, release_copies):
+def write_report(counts, branches, out, keep, drop, release_copies):
     records = []
     for path in sorted(counts):
         real = os.path.realpath(path)
@@ -144,6 +179,10 @@ def write_report(counts, out, keep, drop, release_copies):
                 break
         records.append("SF:%s\n" % name)
         records.extend("DA:%d,%d\n" % item for item in sorted(counts[path].items()))
+        for number, ids in sorted(branches.get(path, {}).items()):
+            ran = counts[path].get(number, 0) > 0
+            for i, (_, taken) in enumerate(sorted(ids.items())):
+                records.append("BRDA:%d,0,%d,%s\n" % (number, i, taken if ran else "-"))
         records.append("end_of_record\n")
     if not records:
         print("::warning::no line coverage for %s" % out)
@@ -170,16 +209,17 @@ def main():
     if not os.path.exists(source):
         print("::warning::%s does not exist; no line coverage report" % source)
         return
+    branches = {}
     if args.format == "lcov":
-        counts = lcov_counts(source, args.base)
+        counts = lcov_counts(source, args.base, branches)
     elif args.format == "cobertura":
-        counts = cobertura_counts(source)
+        counts = cobertura_counts(source, branches)
     elif args.format == "go":
         counts = go_counts(source, args.module_dir)
     else:
-        counts = jacoco_counts(source, args.source_root)
+        counts = jacoco_counts(source, args.source_root, branches)
     release_copies = [tuple(pair.split("=", 1)) for pair in args.release_copy]
-    write_report(counts, out, args.keep, args.drop, release_copies)
+    write_report(counts, branches, out, args.keep, args.drop, release_copies)
 
 
 if __name__ == "__main__":

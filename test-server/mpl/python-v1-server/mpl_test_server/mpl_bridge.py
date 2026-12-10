@@ -6,7 +6,8 @@
 Each handler takes the decoded rpcv2Cbor request map, calls the client, and
 returns the response member map. A malformed request or bad handle raises
 ``ServerError`` (serialized as ``GenericServerError``); a failure raised by the
-MPL raises ``MplError`` (serialized as ``MPLClientError``).
+MPL raises ``MplError`` (serialized as ``MPLClientError``); anything else the MPL
+raises, such as an AttributeError, raises ``LibraryCrash``.
 
 Keyrings and CMMs live in typed registries behind UUID handles. A handle is only
 looked up in the registry of the kind the operation expects, so a wrong-kind
@@ -73,6 +74,53 @@ def _collected_errors(exc):
     return [str(error) for error in exc.list] or None
 
 
+class LibraryCrash(Exception):
+    """The MPL raised something that is not one of its errors, such as a TypeError."""
+
+
+# Errors from these packages are the MPL's own, or the AWS SDK's for a client it called.
+_LIBRARY_PACKAGES = {
+    "aws_cryptographic_material_providers",
+    "aws_cryptography_primitives",
+    "smithy_dafny_standard_library",
+    "botocore",
+    "boto3",
+}
+
+
+def _is_library_error(exc):
+    """Whether the MPL raised `exc` on purpose: one of its errors, an AWS SDK error, or a
+    ValueError from one of its input checks. Anything else is a crash.
+
+    The generated client raises ``ServiceError(e) from e`` for any exception its Dafny
+    code raises, so a library error caused by a crash in that code (an IndexError, say)
+    is a crash."""
+    if type(exc).__module__.split(".")[0] in _LIBRARY_PACKAGES:
+        return not _crashed_in_dafny_code(exc.__cause__)
+    if isinstance(exc, ValueError) and exc.__traceback__ is not None:
+        frame = exc.__traceback__
+        while frame.tb_next is not None:
+            frame = frame.tb_next
+        return frame.tb_frame.f_globals.get("__name__", "").split(".")[0] in _LIBRARY_PACKAGES
+    return False
+
+
+def _crashed_in_dafny_code(cause):
+    """Whether `cause` is an error that is not the library's, raised in its Dafny-generated code.
+
+    The client's input conversion raises an AttributeError for a missing required input;
+    that is how it rejects the input, not a crash."""
+    if cause is None or _is_library_error(cause):
+        return False
+    # The innermost frame can be in the Dafny runtime (_dafny), so look at every frame.
+    frame = cause.__traceback__
+    while frame is not None:
+        if ".internaldafny." in frame.tb_frame.f_globals.get("__name__", ""):
+            return True
+        frame = frame.tb_next
+    return False
+
+
 _ESDK_POLICY_PREFIX = "ESDK_"
 
 _CLIENT = AwsCryptographicMaterialProviders(MaterialProvidersConfig())
@@ -88,13 +136,15 @@ _SUITE_NAME_BY_HEX = {value: name for name, value in _SUITE_HEX_BY_NAME.items()}
 
 
 def _call(function, *args):
-    """Run an MPL call; anything it raises is the MPL's rejection."""
+    """Run an MPL call; what it raises is the MPL's rejection or a crash."""
     try:
         return function(*args)
-    except (ServerError, MplError):
+    except (ServerError, MplError, LibraryCrash):
         raise
     except Exception as exc:  # noqa: BLE001
-        raise MplError(str(exc), _collected_errors(exc)) from exc
+        if _is_library_error(exc):
+            raise MplError(str(exc), _collected_errors(exc)) from exc
+        raise LibraryCrash("%s: %s" % (type(exc).__name__, exc)) from exc
 
 
 _SUITE_INFO = {
@@ -421,7 +471,13 @@ def create_key_store_client(request):
             "kms", region_name=_string(request, "kmsClientRegion")
         ),
         ddb_client=boto3.client(
-            "dynamodb", region_name=_string(request, "ddbClientRegion")
+            "dynamodb",
+            region_name=_string(request, "ddbClientRegion"),
+            endpoint_url=(
+                _string(request, "ddbEndpoint")
+                if _present(request, "ddbEndpoint")
+                else None
+            ),
         ),
     )
     key_store = _call(KeyStore, config)

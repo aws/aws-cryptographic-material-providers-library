@@ -15,9 +15,12 @@ use std::sync::Arc;
 
 /// Build the router. Shared with tests so they can drive the real wire in-process.
 pub fn app(state: Arc<AppState>) -> Router {
-    Router::new()
-        .route("/service/:service/operation/:operation", post(dispatch))
-        .with_state(state)
+    let router = Router::new().route("/service/:service/operation/:operation", post(dispatch));
+    #[cfg(testserver_coverage)]
+    let router = router.route("/control/coverage", post(crate::control::dump_coverage));
+    #[cfg(testserver_mutants)]
+    let router = router.route("/control/mutant", post(crate::control::set_mutant));
+    router.with_state(state)
 }
 
 async fn dispatch(
@@ -50,7 +53,23 @@ async fn dispatch(
         ));
     }
 
-    let outcome = match operation.as_str() {
+    // The operation runs in its own task, so a panic in the MPL comes back as a
+    // JoinError here instead of dropping the connection.
+    let outcome = match tokio::spawn(run(state, operation, body)).await {
+        Ok(outcome) => outcome,
+        Err(e) if e.is_panic() => Err(ServerError::crash(crate::control::panic_message(e.into_panic()))),
+        Err(e) => Err(ServerError::generic(format!("the operation did not finish: {e}"))),
+    };
+
+    match outcome {
+        Ok(body) => build(StatusCode::OK, body),
+        Err(e) => error_response(&e),
+    }
+}
+
+/// Runs one operation; returns its encoded response.
+async fn run(state: Arc<AppState>, operation: String, body: Bytes) -> Result<Vec<u8>, ServerError> {
+    match operation.as_str() {
         "CreateRawAesKeyring" => match decode::<CreateRawAesKeyringRequest>(&body) {
             Ok(req) => state
                 .create_raw_aes_keyring(req)
@@ -144,11 +163,6 @@ async fn dispatch(
             Err(e) => Err(e),
         },
         other => Err(ServerError::generic(format!("unknown operation: {other}"))),
-    };
-
-    match outcome {
-        Ok(body) => build(StatusCode::OK, body),
-        Err(e) => error_response(&e),
     }
 }
 

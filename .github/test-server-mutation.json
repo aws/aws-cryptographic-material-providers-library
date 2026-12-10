@@ -1,0 +1,53 @@
+{
+  "components": [
+    {
+      "component": "raw-aes-keyring",
+      "tests": "RawAesKeyringTest",
+      "java": {
+        "only": "*/dafny-generated/RawAESKeyring_Compile/*",
+        "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateRawAesKeyring"
+      },
+      "rust-dafny": {
+        "only": "_RawAESKeyring_Compile",
+        "roots": "_RawAESKeyring_Compile::*,_AwsCryptographyMaterialProvidersOperations_Compile::CreateRawAesKeyring"
+      },
+      "go": {
+        "only": "RawAESKeyring",
+        "roots": "RawAESKeyring.*,AwsCryptographyMaterialProvidersOperations.CompanionStruct_Default___.CreateRawAesKeyring"
+      },
+      "python": {
+        "only": "RawAESKeyring",
+        "roots": "RawAESKeyring.*,AwsCryptographyMaterialProvidersOperations.default__.CreateRawAesKeyring"
+      },
+      "net": {
+        "only": "RawAESKeyring_Compile",
+        "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateRawAesKeyring"
+      }
+    },
+    {
+      "component": "aws-kms-keyring",
+      "tests": "AwsKmsKeyringTest",
+      "reasons": "mpl/test-server/config/mutation-reasons/aws-kms-keyring.json",
+      "java": {
+        "only": "*/dafny-generated/AwsKmsKeyring_Compile/*,*/dafny-generated/AwsArnParsing_Compile/*,*/dafny-generated/AwsKmsUtils_Compile/*",
+        "roots": "AwsKmsKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateAwsKmsKeyring"
+      },
+      "rust-dafny": {
+        "only": "_AwsKmsKeyring_Compile,_AwsArnParsing_Compile,_AwsKmsUtils_Compile",
+        "roots": "_AwsKmsKeyring_Compile::*,_AwsCryptographyMaterialProvidersOperations_Compile::CreateAwsKmsKeyring"
+      },
+      "go": {
+        "only": "AwsKmsKeyring,AwsArnParsing,AwsKmsUtils",
+        "roots": "AwsKmsKeyring.*,AwsCryptographyMaterialProvidersOperations.CompanionStruct_Default___.CreateAwsKmsKeyring"
+      },
+      "python": {
+        "only": "AwsKmsKeyring,AwsArnParsing,AwsKmsUtils",
+        "roots": "AwsKmsKeyring.*,AwsCryptographyMaterialProvidersOperations.default__.CreateAwsKmsKeyring"
+      },
+      "net": {
+        "only": "AwsKmsKeyring_Compile,AwsArnParsing_Compile,AwsKmsUtils_Compile",
+        "roots": "AwsKmsKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateAwsKmsKeyring"
+      }
+    }
+  ]
+}
