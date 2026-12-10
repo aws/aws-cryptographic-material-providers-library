@@ -12,6 +12,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.dynamodb.DynamoDbClient;
+import software.amazon.awssdk.services.dynamodb.DynamoDbClientBuilder;
 import software.amazon.awssdk.services.kms.KmsClient;
 import software.amazon.awssdk.services.kms.KmsClientBuilder;
 import software.amazon.cryptography.keystore.KeyStore;
@@ -191,6 +192,14 @@ final class Operations {
   }
 
   private ObjectNode createKeyStoreClient(JsonNode request) {
+    DynamoDbClientBuilder ddbClient = DynamoDbClient
+      .builder()
+      .region(Region.of(Cbor.string(request, "ddbClientRegion")));
+    if (Cbor.present(request, "ddbEndpoint")) {
+      ddbClient.endpointOverride(
+        URI.create(Cbor.string(request, "ddbEndpoint"))
+      );
+    }
     KeyStore keyStore = KeyStore
       .builder()
       .KeyStoreConfig(
@@ -207,12 +216,7 @@ final class Operations {
               .region(Region.of(Cbor.string(request, "kmsClientRegion")))
               .build()
           )
-          .ddbClient(
-            DynamoDbClient
-              .builder()
-              .region(Region.of(Cbor.string(request, "ddbClientRegion")))
-              .build()
-          )
+          .ddbClient(ddbClient.build())
           .build()
       )
       .build();
