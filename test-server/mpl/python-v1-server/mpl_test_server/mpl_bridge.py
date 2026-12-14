@@ -490,7 +490,7 @@ def _optional_string_list(request, name):
 
 
 def _kms_client_from_wire(request):
-    """The model's KmsClientConfig, or None when kmsClient is absent."""
+    """A KMS client built from kmsClient, or None when kmsClient is absent."""
     if not _present(request, "kmsClient"):
         return None
     wire = _require(request, "kmsClient", dict)
