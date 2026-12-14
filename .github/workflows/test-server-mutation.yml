@@ -61,11 +61,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.components.outputs.java) }}
-    # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
-    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-java-reusable.yml@lucmcdon/test-server-infra
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-java-reusable.yml@main
     with:
       runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
-      commons-ref: lucmcdon/test-server-infra
       product: mpl
       library: mpl
       component: ${{ matrix.component }}
@@ -88,11 +86,9 @@ jobs:
       fail-fast: false
       matrix:
         include: ${{ fromJSON(needs.components.outputs.generated) }}
-    # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
-    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-mpl-reusable.yml@lucmcdon/test-server-infra
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-mpl-reusable.yml@main
     with:
       runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
-      commons-ref: lucmcdon/test-server-infra
       library: mpl
       language: ${{ matrix.language }}
       component: ${{ matrix.component }}
