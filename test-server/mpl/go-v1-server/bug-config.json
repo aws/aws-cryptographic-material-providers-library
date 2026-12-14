@@ -1,5 +1,7 @@
 [
   "aws-kms-keyring-accepts-missing-kms-client",
   "aws-kms-keyring-accepts-reply-key-id-that-is-not-a-key-arn",
-  "aws-kms-keyring-skips-alias-arn-provider-info"
+  "aws-kms-keyring-skips-alias-arn-provider-info",
+  "aws-kms-discovery-keyring-checks-provider-info-before-provider-id",
+  "aws-kms-discovery-keyring-matches-only-a-filter-of-one-account"
 ]
