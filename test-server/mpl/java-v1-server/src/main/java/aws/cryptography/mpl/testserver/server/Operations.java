@@ -26,6 +26,7 @@ import software.amazon.cryptography.materialproviders.IKeyring;
 import software.amazon.cryptography.materialproviders.MaterialProviders;
 import software.amazon.cryptography.materialproviders.model.AwsCryptographicMaterialProvidersException;
 import software.amazon.cryptography.materialproviders.model.CacheType;
+import software.amazon.cryptography.materialproviders.model.CreateAwsKmsDiscoveryKeyringInput;
 import software.amazon.cryptography.materialproviders.model.CreateAwsKmsHierarchicalKeyringInput;
 import software.amazon.cryptography.materialproviders.model.CreateAwsKmsKeyringInput;
 import software.amazon.cryptography.materialproviders.model.CreateCryptographicMaterialsCacheInput;
@@ -34,6 +35,7 @@ import software.amazon.cryptography.materialproviders.model.CreateRawAesKeyringI
 import software.amazon.cryptography.materialproviders.model.DecryptMaterialsInput;
 import software.amazon.cryptography.materialproviders.model.DecryptionMaterials;
 import software.amazon.cryptography.materialproviders.model.DefaultCache;
+import software.amazon.cryptography.materialproviders.model.DiscoveryFilter;
 import software.amazon.cryptography.materialproviders.model.EncryptedDataKey;
 import software.amazon.cryptography.materialproviders.model.EncryptionMaterials;
 import software.amazon.cryptography.materialproviders.model.GetBranchKeyIdInput;
@@ -84,6 +86,8 @@ final class Operations {
         return createAwsKmsHierarchicalKeyring(request);
       case "CreateAwsKmsKeyring":
         return createAwsKmsKeyring(request);
+      case "CreateAwsKmsDiscoveryKeyring":
+        return createAwsKmsDiscoveryKeyring(request);
       case "InitializeEncryptionMaterials":
         return initializeEncryptionMaterials(request);
       case "InitializeDecryptionMaterials":
@@ -335,6 +339,40 @@ final class Operations {
     ObjectNode response = Cbor.object();
     response.put("keyringId", register(keyrings, keyring));
     return response;
+  }
+
+  private ObjectNode createAwsKmsDiscoveryKeyring(JsonNode request) {
+    CreateAwsKmsDiscoveryKeyringInput.Builder input =
+      CreateAwsKmsDiscoveryKeyringInput.builder();
+    if (Cbor.present(request, "kmsClient")) {
+      input.kmsClient(kmsClientFromWire(Cbor.member(request, "kmsClient")));
+    }
+    if (Cbor.present(request, "discoveryFilter")) {
+      input.discoveryFilter(
+        discoveryFilterFromWire(Cbor.member(request, "discoveryFilter"))
+      );
+    }
+    if (Cbor.present(request, "grantTokens")) {
+      input.grantTokens(Cbor.stringList(request, "grantTokens"));
+    }
+    IKeyring keyring = materialProviders.CreateAwsKmsDiscoveryKeyring(
+      input.build()
+    );
+    ObjectNode response = Cbor.object();
+    response.put("keyringId", register(keyrings, keyring));
+    return response;
+  }
+
+  /** The model's DiscoveryFilter: optional account IDs and partition. */
+  private static DiscoveryFilter discoveryFilterFromWire(JsonNode wire) {
+    DiscoveryFilter.Builder filter = DiscoveryFilter.builder();
+    if (Cbor.present(wire, "accountIds")) {
+      filter.accountIds(Cbor.stringList(wire, "accountIds"));
+    }
+    if (Cbor.present(wire, "partition")) {
+      filter.partition(Cbor.string(wire, "partition"));
+    }
+    return filter.build();
   }
 
   /** The model's KmsClientConfig: a region and an optional endpoint. */
