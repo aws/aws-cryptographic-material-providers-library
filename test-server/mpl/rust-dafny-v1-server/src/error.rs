@@ -1,4 +1,4 @@
-//! The two modeled TestServer errors and their rpcv2Cbor wire form.
+//! The modeled TestServer errors and their rpcv2Cbor wire form.
 
 /// A modeled TestServer error.
 #[derive(Debug, Clone)]
@@ -7,6 +7,8 @@ pub enum ServerError {
     Generic(String),
     /// A failure forwarded from the underlying MPL.
     Mpl(String),
+    /// The MPL panicked instead of returning one of its errors.
+    Crash(String),
 }
 
 const NS: &str = "aws.cryptography.mpl.testserver";
@@ -20,17 +22,22 @@ impl ServerError {
         Self::Mpl(message.into())
     }
 
+    pub fn crash(message: impl Into<String>) -> Self {
+        Self::Crash(message.into())
+    }
+
     /// The `__type` shape id placed on the wire.
     pub fn type_id(&self) -> String {
         match self {
             Self::Generic(_) => format!("{NS}#GenericServerError"),
             Self::Mpl(_) => format!("{NS}#MPLClientError"),
+            Self::Crash(_) => format!("{NS}#LibraryCrash"),
         }
     }
 
     pub fn message(&self) -> &str {
         match self {
-            Self::Generic(m) | Self::Mpl(m) => m,
+            Self::Generic(m) | Self::Mpl(m) | Self::Crash(m) => m,
         }
     }
 
