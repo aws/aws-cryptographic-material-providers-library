@@ -23,3 +23,6 @@ specification_compliance_report.html
 /compliance
 /.smithy.lsp.log
 */**/Folder.DotSettings.user
+
+# Build stamps the test server writes.
+.*-build-stamp
