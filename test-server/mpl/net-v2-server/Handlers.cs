@@ -56,6 +56,7 @@ internal sealed class Handlers
         "CreateCryptographicMaterialsCache" => CreateCryptographicMaterialsCache(request),
         "CreateAwsKmsHierarchicalKeyring" => CreateAwsKmsHierarchicalKeyring(request),
         "CreateAwsKmsKeyring" => CreateAwsKmsKeyring(request),
+        "CreateAwsKmsDiscoveryKeyring" => CreateAwsKmsDiscoveryKeyring(request),
         "InitializeEncryptionMaterials" => InitializeEncryptionMaterials(request),
         "InitializeDecryptionMaterials" => InitializeDecryptionMaterials(request),
         "OnEncrypt" => OnEncrypt(request),
@@ -237,6 +238,36 @@ internal sealed class Handlers
             input.GrantTokens = Model.StringList(request, "grantTokens");
         }
         var keyring = Call(() => _mpl.CreateAwsKmsKeyring(input));
+        return Model.Write(new Dictionary<string, object> { ["keyringId"] = Register(_keyrings, keyring) });
+    }
+
+    private byte[] CreateAwsKmsDiscoveryKeyring(Dictionary<string, object> request)
+    {
+        var input = new CreateAwsKmsDiscoveryKeyringInput();
+        if (Model.Present(request, "kmsClient"))
+        {
+            input.KmsClient = new AmazonKeyManagementServiceClient(
+                KmsClientConfig(Model.Map(request, "kmsClient")));
+        }
+        if (Model.Present(request, "discoveryFilter"))
+        {
+            var wire = Model.Map(request, "discoveryFilter");
+            var filter = new DiscoveryFilter();
+            if (Model.Present(wire, "accountIds"))
+            {
+                filter.AccountIds = Model.StringList(wire, "accountIds");
+            }
+            if (Model.Present(wire, "partition"))
+            {
+                filter.Partition = Model.Str(wire, "partition");
+            }
+            input.DiscoveryFilter = filter;
+        }
+        if (Model.Present(request, "grantTokens"))
+        {
+            input.GrantTokens = Model.StringList(request, "grantTokens");
+        }
+        var keyring = Call(() => _mpl.CreateAwsKmsDiscoveryKeyring(input));
         return Model.Write(new Dictionary<string, object> { ["keyringId"] = Register(_keyrings, keyring) });
     }
 

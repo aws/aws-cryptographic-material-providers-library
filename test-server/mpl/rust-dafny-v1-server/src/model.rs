@@ -284,6 +284,44 @@ pub struct CreateAwsKmsKeyringResponse {
     pub keyring_id: String,
 }
 
+// ─── CreateAwsKmsDiscoveryKeyring ───────────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateAwsKmsDiscoveryKeyringRequest {
+    #[serde(rename = "kmsClient", default, skip_serializing_if = "Option::is_none")]
+    pub kms_client: Option<KmsClientConfig>,
+    #[serde(
+        rename = "discoveryFilter",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub discovery_filter: Option<DiscoveryFilter>,
+    #[serde(
+        rename = "grantTokens",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub grant_tokens: Option<Vec<String>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DiscoveryFilter {
+    #[serde(
+        rename = "accountIds",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub account_ids: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub partition: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateAwsKmsDiscoveryKeyringResponse {
+    #[serde(rename = "keyringId")]
+    pub keyring_id: String,
+}
+
 // ─── GetEncryptionMaterials ─────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
