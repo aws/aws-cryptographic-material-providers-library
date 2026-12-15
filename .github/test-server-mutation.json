@@ -48,6 +48,30 @@
         "only": "AwsKmsKeyring_Compile,AwsArnParsing_Compile,AwsKmsUtils_Compile",
         "roots": "AwsKmsKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateAwsKmsKeyring"
       }
+    },
+    {
+      "component": "aws-kms-discovery-keyring",
+      "tests": "AwsKmsDiscoveryKeyringTest",
+      "reasons": "mpl/test-server/config/mutation-reasons/aws-kms-discovery-keyring.json",
+      "java": {
+        "only": "*/dafny-generated/AwsKmsDiscoveryKeyring_Compile/*"
+      },
+      "rust-dafny": {
+        "only": "_AwsKmsDiscoveryKeyring_Compile",
+        "roots": "_AwsKmsDiscoveryKeyring_Compile::*,_AwsCryptographyMaterialProvidersOperations_Compile::CreateAwsKmsDiscoveryKeyring"
+      },
+      "go": {
+        "only": "AwsKmsDiscoveryKeyring",
+        "roots": "AwsKmsDiscoveryKeyring.*,AwsCryptographyMaterialProvidersOperations.CompanionStruct_Default___.CreateAwsKmsDiscoveryKeyring"
+      },
+      "python": {
+        "only": "AwsKmsDiscoveryKeyring",
+        "roots": "AwsKmsDiscoveryKeyring.*,AwsCryptographyMaterialProvidersOperations.default__.CreateAwsKmsDiscoveryKeyring"
+      },
+      "net": {
+        "only": "AwsKmsDiscoveryKeyring_Compile",
+        "roots": "AwsKmsDiscoveryKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateAwsKmsDiscoveryKeyring"
+      }
     }
   ]
 }
