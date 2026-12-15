@@ -10,6 +10,7 @@ dist
 
 # Dafny-generated Python
 **/internaldafny/generated/*.py
+**/internaldafny/generated/*.dtr
 
 # Python test artifacts
 .tox
