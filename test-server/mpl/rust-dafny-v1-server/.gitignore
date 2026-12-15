@@ -1,2 +1,3 @@
 /target
 *.profraw
+.mpl-build-stamp

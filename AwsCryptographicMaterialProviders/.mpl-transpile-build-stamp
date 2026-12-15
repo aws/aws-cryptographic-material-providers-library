@@ -1,5 +1,0 @@
-dafny 4.9.0
-040000 tree bf029e2e20b1f4942233e1af9b1f579b3e14c7dd	AwsCryptographicMaterialProviders
-100644 blob e9fbda14e77fa32c42f69dca5fcec25f17a3d6f9	SharedMakefileV2.mk
-160000 commit b486ff7faadbf306ed7e71386a2b0aeb1e38bd4d	libraries
-160000 commit d0f6d61d3b030bb9cc7b93cee5e69fb591a246b6	smithy-dafny

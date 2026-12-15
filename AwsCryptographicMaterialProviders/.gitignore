@@ -8,3 +8,4 @@ TestsFromDafny-cs.dtr
 **/obj
 
 runtimes/net/Folder.DotSettings.user
+.mpl-transpile-build-stamp
