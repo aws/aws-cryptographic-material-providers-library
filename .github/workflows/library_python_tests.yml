@@ -102,7 +102,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/local-coverage"
           echo "TOX_OVERRIDE=testenv.deps=pytest-cov==6.0.0;testenv.passenv+=PYTEST_ADDOPTS,COVERAGE_FILE" >> "$GITHUB_ENV"
           echo "COVERAGE_FILE=$RUNNER_TEMP/local-coverage/.coverage" >> "$GITHUB_ENV"
-          echo "PYTEST_ADDOPTS=--cov=src --cov-append --cov-report=lcov:$RUNNER_TEMP/local-coverage/python.lcov" >> "$GITHUB_ENV"
+          echo "PYTEST_ADDOPTS=--cov=src --cov-branch --cov-append --cov-report=lcov:$RUNNER_TEMP/local-coverage/python.lcov" >> "$GITHUB_ENV"
           case "${{ matrix.library }}" in
             AwsCryptographicMaterialProviders) echo "LOCAL_COVERAGE=mpl" >> "$GITHUB_ENV" ;;
             AwsCryptographyPrimitives) echo "LOCAL_COVERAGE=primitives" >> "$GITHUB_ENV" ;;

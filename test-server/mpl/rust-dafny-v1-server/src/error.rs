@@ -1,4 +1,4 @@
-//! The two modeled TestServer errors and their rpcv2Cbor wire form.
+//! The modeled TestServer errors and their rpcv2Cbor wire form.
 
 /// A modeled TestServer error.
 #[derive(Debug, Clone)]
@@ -9,6 +9,8 @@ pub enum ServerError {
     /// errors it collected (MPLClientError's `collectedErrors`, absent when
     /// it collected none).
     Mpl(String, Option<Vec<String>>),
+    /// The MPL panicked instead of returning one of its errors.
+    Crash(String),
 }
 
 const NS: &str = "aws.cryptography.mpl.testserver";
@@ -27,17 +29,22 @@ impl ServerError {
         Self::Mpl(message.into(), collected_errors)
     }
 
+    pub fn crash(message: impl Into<String>) -> Self {
+        Self::Crash(message.into())
+    }
+
     /// The `__type` shape id placed on the wire.
     pub fn type_id(&self) -> String {
         match self {
             Self::Generic(_) => format!("{NS}#GenericServerError"),
             Self::Mpl(..) => format!("{NS}#MPLClientError"),
+            Self::Crash(_) => format!("{NS}#LibraryCrash"),
         }
     }
 
     pub fn message(&self) -> &str {
         match self {
-            Self::Generic(m) | Self::Mpl(m, _) => m,
+            Self::Generic(m) | Self::Mpl(m, _) | Self::Crash(m) => m,
         }
     }
 

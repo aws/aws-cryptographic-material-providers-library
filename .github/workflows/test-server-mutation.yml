@@ -1,0 +1,103 @@
+# Mutation testing of the components that .github/test-server-mutation.json
+# lists, against the commons test server Tests, for the dashboard's Mutation
+# testing page.
+#
+# Each component names the commons Test class that tests it and, per language,
+# what to mutate: only the component's own methods and what they call, never
+# Dafny's generated helpers. reasons, when set, is the commons file that says
+# why no test catches some mutants.
+# It only reports, so no pull request needs it to pass.
+name: Test server mutation testing
+
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+  # A scheduled run uses the workflow on the default branch, so a change to it runs once on its pull request.
+  pull_request:
+    paths:
+      - ".github/workflows/test-server-mutation.yml"
+      - ".github/test-server-mutation.json"
+
+permissions:
+  contents: read
+  # The Tests that call real KMS assume this repository's CI role through GitHub OIDC.
+  id-token: write
+  # The resolve script reads a pull request's Test-Server-Override lines.
+  pull-requests: read
+
+jobs:
+  components:
+    name: Read the components
+    runs-on: ubuntu-latest
+    outputs:
+      java: ${{ steps.read.outputs.java }}
+      generated: ${{ steps.read.outputs.generated }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: .github
+
+      - name: List each language's components
+        id: read
+        run: |
+          python3 - >> "$GITHUB_OUTPUT" <<'PY'
+          import json
+          components = json.load(open(".github/test-server-mutation.json"))["components"]
+          def entries(language):
+              return [{"component": c["component"], "tests": c["tests"], "reasons": c.get("reasons", ""),
+                       "language": language, **c[language]} for c in components if language in c]
+          print("java=%s" % json.dumps(entries("java")))
+          # One reusable workflow mutates the rust-dafny, Go, Python and .NET MPL.
+          print("generated=%s" % json.dumps(entries("rust-dafny") + entries("go") + entries("python") + entries("net")))
+          PY
+          cat "$GITHUB_OUTPUT"
+
+  java:
+    name: Java ${{ matrix.component }}
+    needs: components
+    if: needs.components.outputs.java != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.components.outputs.java) }}
+    # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-java-reusable.yml@lucmcdon/test-server-infra
+    with:
+      runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
+      commons-ref: lucmcdon/test-server-infra
+      product: mpl
+      library: mpl
+      component: ${{ matrix.component }}
+      dafny: true
+      full: true
+      tests: ${{ matrix.tests }}
+      sources: AwsCryptographicMaterialProviders/runtimes/java/src/main/dafny-generated,AwsCryptographicMaterialProviders/runtimes/java/src/main/smithy-generated,AwsCryptographicMaterialProviders/runtimes/java/src/main/java
+      only: ${{ matrix.only }}
+      roots: ${{ matrix.roots }}
+      # Dafny generates these for every type. They hold none of a component's own logic.
+      skip-methods: "_typeDescriptor|Default|toString|equals|hashCode|create(_.*)?|is_.*|dtor_.*|AllSingletonConstructors"
+      reasons: ${{ matrix.reasons }}
+      aws-role-arn: arn:aws:iam::370957321024:role/GitHub-CI-MPL-Dafny-Role-us-west-2
+
+  generated:
+    name: ${{ matrix.language }} ${{ matrix.component }}
+    needs: components
+    if: needs.components.outputs.generated != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.components.outputs.generated) }}
+    # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-mpl-reusable.yml@lucmcdon/test-server-infra
+    with:
+      runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
+      commons-ref: lucmcdon/test-server-infra
+      library: mpl
+      language: ${{ matrix.language }}
+      component: ${{ matrix.component }}
+      tests: ${{ matrix.tests }}
+      only: ${{ matrix.only }}
+      roots: ${{ matrix.roots }}
+      reasons: ${{ matrix.reasons }}
+      aws-role-arn: arn:aws:iam::370957321024:role/GitHub-CI-MPL-Dafny-Role-us-west-2
