@@ -100,6 +100,38 @@ func (s *appState) createDefaultCmm(ctx context.Context, m cbor.Map) (cbor.Value
 	return cbor.Map{"cmmId": cbor.String(register(s.cmms, cmm))}, nil
 }
 
+// Pass only the members the request sets, so the MPL rejects none or both.
+func (s *appState) createRequiredEncryptionContextCmm(ctx context.Context, m cbor.Map) (cbor.Value, *serverError) {
+	r := reqReader{m: m}
+	input := mpltypes.CreateRequiredEncryptionContextCMMInput{
+		RequiredEncryptionContextKeys: r.stringList("requiredEncryptionContextKeys"),
+	}
+	if r.err != nil {
+		return nil, generic("%v", r.err)
+	}
+	if r.present("underlyingCmmId") {
+		cmm, serr := lookup(s, s.cmms, m, "underlyingCmmId")
+		if serr != nil {
+			return nil, serr
+		}
+		input.UnderlyingCMM = cmm
+	}
+	if r.present("keyringId") {
+		keyring, serr := s.keyring(m)
+		if serr != nil {
+			return nil, serr
+		}
+		input.Keyring = keyring
+	}
+	cmm, err := s.client.CreateRequiredEncryptionContextCMM(ctx, input)
+	if err != nil {
+		return nil, mplError(err.Error())
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return cbor.Map{"cmmId": cbor.String(register(s.cmms, cmm))}, nil
+}
+
 // ---------------------------------------------------------------------------
 // Materials initialization + keyring interface
 // ---------------------------------------------------------------------------
@@ -228,10 +260,11 @@ func (s *appState) getEncryptionMaterials(m cbor.Map) (cbor.Value, *serverError)
 		return nil, serr
 	}
 	out := cbor.Map{
-		"algorithmSuiteId":  cbor.String(suite),
-		"encryptionContext": stringMapToWire(materials.EncryptionContext),
-		"encryptedDataKeys": edksToWire(materials.EncryptedDataKeys),
-		"plaintextDataKey":  cbor.Slice(materials.PlaintextDataKey),
+		"algorithmSuiteId":              cbor.String(suite),
+		"encryptionContext":             stringMapToWire(materials.EncryptionContext),
+		"encryptedDataKeys":             edksToWire(materials.EncryptedDataKeys),
+		"plaintextDataKey":              cbor.Slice(materials.PlaintextDataKey),
+		"requiredEncryptionContextKeys": stringListToWire(materials.RequiredEncryptionContextKeys),
 	}
 	putOptionalBytes(out, "signingKey", materials.SigningKey)
 	putOptionalBytesList(out, "symmetricSigningKeys", materials.SymmetricSigningKeys)

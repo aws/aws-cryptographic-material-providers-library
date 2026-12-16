@@ -120,6 +120,8 @@ func dispatch(state *appState, r *http.Request) (status int, body []byte) {
 		out, serr = state.createStaticKeyring(ctx, req)
 	case "CreateDefaultCmm":
 		out, serr = state.createDefaultCmm(ctx, req)
+	case "CreateRequiredEncryptionContextCmm":
+		out, serr = state.createRequiredEncryptionContextCmm(ctx, req)
 	case "CreateKeyStoreClient":
 		out, serr = state.createKeyStoreClient(ctx, req)
 	case "CreateCryptographicMaterialsCache":
