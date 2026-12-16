@@ -24,5 +24,16 @@
         "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateRawAesKeyring"
       }
     }
-  ]
+  ],
+  "library": {
+    "component": "whole-library",
+    "reasons": "mpl/test-server/config/mutation-reasons/whole-library.json",
+    "parts": {
+      "java": 4,
+      "rust-dafny": 2,
+      "go": 4,
+      "python": 4,
+      "net": 4
+    }
+  }
 }
