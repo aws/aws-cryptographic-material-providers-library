@@ -415,11 +415,15 @@ def create_default_cmm(request):
 
 
 def create_required_encryption_context_cmm(request):
-    """Pass only the members the request sets, so the MPL rejects none or both."""
+    """Pass only the members the request sets, so the MPL rejects missing ones."""
     cmm = _call(
         _CLIENT.create_required_encryption_context_cmm,
         models.CreateRequiredEncryptionContextCMMInput(
-            required_encryption_context_keys=_string_list(request, "requiredEncryptionContextKeys"),
+            required_encryption_context_keys=(
+                _string_list(request, "requiredEncryptionContextKeys")
+                if _present(request, "requiredEncryptionContextKeys")
+                else None
+            ),
             underlying_cmm=(
                 _lookup(_CMMS, request, "underlyingCmmId")
                 if _present(request, "underlyingCmmId")
