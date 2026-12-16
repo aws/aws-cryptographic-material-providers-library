@@ -1,11 +1,16 @@
 # Mutation testing of the components that .github/test-server-mutation.json
-# lists, against the commons test server Tests, for the dashboard's Mutation
-# testing page.
+# lists, and of the whole library, against the commons test server Tests, for
+# the dashboard's Mutation testing page.
 #
 # Each component names the commons Test class that tests it and, per language,
 # what to mutate: only the component's own methods and what they call, never
 # Dafny's generated helpers. reasons, when set, is the commons file that says
 # why no test catches some mutants.
+#
+# Its library entry runs every Test against every module of the library, on
+# schedule and workflow_dispatch only, since it takes hours. Each language splits
+# the modules into `parts` jobs, so that no job runs past GitHub's 6-hour limit,
+# and a last job per language joins the parts' results.
 # It only reports, so no pull request needs it to pass.
 name: Test server mutation testing
 
@@ -33,23 +38,38 @@ jobs:
     outputs:
       java: ${{ steps.read.outputs.java }}
       generated: ${{ steps.read.outputs.generated }}
+      library-java: ${{ steps.read.outputs.library-java }}
+      library-generated: ${{ steps.read.outputs.library-generated }}
+      library-merge: ${{ steps.read.outputs.library-merge }}
     steps:
       - uses: actions/checkout@v6
         with:
           sparse-checkout: .github
 
-      - name: List each language's components
+      - name: List each language's components and the parts of the whole library
         id: read
+        env:
+          # A pull request runs only the components.
+          WHOLE_LIBRARY: ${{ github.event_name != 'pull_request' }}
         run: |
           python3 - >> "$GITHUB_OUTPUT" <<'PY'
-          import json
-          components = json.load(open(".github/test-server-mutation.json"))["components"]
+          import json, os
+          config = json.load(open(".github/test-server-mutation.json"))
+          components = config["components"]
           def entries(language):
               return [{"component": c["component"], "tests": c["tests"], "reasons": c.get("reasons", ""),
                        "language": language, **c[language]} for c in components if language in c]
           print("java=%s" % json.dumps(entries("java")))
           # One reusable workflow mutates the rust-dafny, Go, Python and .NET MPL.
           print("generated=%s" % json.dumps(entries("rust-dafny") + entries("go") + entries("python") + entries("net")))
+          library = config["library"] if os.environ["WHOLE_LIBRARY"] == "true" else {"parts": {}}
+          parts = [{"language": language, "component": "%s-part-%d" % (library["component"], i), "part": "%d/%d" % (i, n)}
+                   for language, n in library["parts"].items() for i in range(1, n + 1)]
+          print("library-java=%s" % json.dumps([p for p in parts if p["language"] == "java"]))
+          print("library-generated=%s" % json.dumps([p for p in parts if p["language"] != "java"]))
+          print("library-merge=%s" % json.dumps([{"language": language, "component": library["component"], "parts": n,
+                                                  "reasons": library.get("reasons", "")}
+                                                 for language, n in library["parts"].items()]))
           PY
           cat "$GITHUB_OUTPUT"
 
@@ -97,3 +117,62 @@ jobs:
       roots: ${{ matrix.roots }}
       reasons: ${{ matrix.reasons }}
       aws-role-arn: arn:aws:iam::370957321024:role/GitHub-CI-MPL-Dafny-Role-us-west-2
+
+  library-java:
+    name: Java whole library ${{ matrix.part }}
+    needs: components
+    if: needs.components.outputs.library-java != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.components.outputs.library-java) }}
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-java-reusable.yml@lucmcdon/mutation-whole-library
+    with:
+      commons-ref: lucmcdon/mutation-whole-library
+      runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
+      product: mpl
+      library: mpl
+      component: ${{ matrix.component }}
+      dafny: true
+      full: true
+      sources: AwsCryptographicMaterialProviders/runtimes/java/src/main/dafny-generated,AwsCryptographicMaterialProviders/runtimes/java/src/main/smithy-generated,AwsCryptographicMaterialProviders/runtimes/java/src/main/java
+      part: ${{ matrix.part }}
+      # Dafny generates these for every type. They hold none of the library's own logic.
+      skip-methods: "_typeDescriptor|Default|toString|equals|hashCode|create(_.*)?|is_.*|dtor_.*|AllSingletonConstructors"
+      aws-role-arn: arn:aws:iam::370957321024:role/GitHub-CI-MPL-Dafny-Role-us-west-2
+
+  library-generated:
+    name: ${{ matrix.language }} whole library ${{ matrix.part }}
+    needs: components
+    if: needs.components.outputs.library-generated != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.components.outputs.library-generated) }}
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-mpl-reusable.yml@lucmcdon/mutation-whole-library
+    with:
+      commons-ref: lucmcdon/mutation-whole-library
+      runner: codebuild-CryptoToolsCI-linux-aws-cryptographic-material-providers-library-${{ github.run_id }}-${{ github.run_attempt }}
+      library: mpl
+      language: ${{ matrix.language }}
+      component: ${{ matrix.component }}
+      part: ${{ matrix.part }}
+      aws-role-arn: arn:aws:iam::370957321024:role/GitHub-CI-MPL-Dafny-Role-us-west-2
+
+  # One language's parts can fail while another's pass, so each language joins its own parts.
+  library-merge:
+    name: ${{ matrix.language }} whole library results
+    needs: [components, library-java, library-generated]
+    if: ${{ !cancelled() && needs.components.outputs.library-merge != '[]' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.components.outputs.library-merge) }}
+    uses: aws/aws-crypto-tools-commons/.github/workflows/mutation-merge-reusable.yml@lucmcdon/mutation-whole-library
+    with:
+      commons-ref: lucmcdon/mutation-whole-library
+      library: mpl
+      language: ${{ matrix.language }}
+      component: ${{ matrix.component }}
+      parts: ${{ matrix.parts }}
+      reasons: ${{ matrix.reasons }}
