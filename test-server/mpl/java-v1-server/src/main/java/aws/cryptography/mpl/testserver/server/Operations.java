@@ -30,6 +30,7 @@ import software.amazon.cryptography.materialproviders.model.CreateAwsKmsHierarch
 import software.amazon.cryptography.materialproviders.model.CreateCryptographicMaterialsCacheInput;
 import software.amazon.cryptography.materialproviders.model.CreateDefaultCryptographicMaterialsManagerInput;
 import software.amazon.cryptography.materialproviders.model.CreateRawAesKeyringInput;
+import software.amazon.cryptography.materialproviders.model.CreateRequiredEncryptionContextCMMInput;
 import software.amazon.cryptography.materialproviders.model.DecryptMaterialsInput;
 import software.amazon.cryptography.materialproviders.model.DecryptionMaterials;
 import software.amazon.cryptography.materialproviders.model.DefaultCache;
@@ -75,6 +76,8 @@ final class Operations {
         return createStaticKeyring(request);
       case "CreateDefaultCmm":
         return createDefaultCmm(request);
+      case "CreateRequiredEncryptionContextCmm":
+        return createRequiredEncryptionContextCmm(request);
       case "CreateKeyStoreClient":
         return createKeyStoreClient(request);
       case "CreateCryptographicMaterialsCache":
@@ -182,6 +185,27 @@ final class Operations {
           .keyring(keyring)
           .build()
       );
+    ObjectNode response = Cbor.object();
+    response.put("cmmId", register(cmms, cmm));
+    return response;
+  }
+
+  /** Pass only the members the request sets, so the MPL rejects none or both. */
+  private ObjectNode createRequiredEncryptionContextCmm(JsonNode request) {
+    CreateRequiredEncryptionContextCMMInput.Builder input =
+      CreateRequiredEncryptionContextCMMInput
+        .builder()
+        .requiredEncryptionContextKeys(
+          Cbor.stringList(request, "requiredEncryptionContextKeys")
+        );
+    if (Cbor.present(request, "underlyingCmmId")) {
+      input.underlyingCMM(cmm(Cbor.string(request, "underlyingCmmId")));
+    }
+    if (Cbor.present(request, "keyringId")) {
+      input.keyring(keyring(Cbor.string(request, "keyringId")));
+    }
+    ICryptographicMaterialsManager cmm =
+      materialProviders.CreateRequiredEncryptionContextCMM(input.build());
     ObjectNode response = Cbor.object();
     response.put("cmmId", register(cmms, cmm));
     return response;
@@ -480,6 +504,11 @@ final class Operations {
       response,
       "symmetricSigningKeys",
       materials.symmetricSigningKeys()
+    );
+    Cbor.putStringList(
+      response,
+      "requiredEncryptionContextKeys",
+      materials.requiredEncryptionContextKeys()
     );
     return response;
   }
