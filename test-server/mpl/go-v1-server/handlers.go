@@ -100,11 +100,12 @@ func (s *appState) createDefaultCmm(ctx context.Context, m cbor.Map) (cbor.Value
 	return cbor.Map{"cmmId": cbor.String(register(s.cmms, cmm))}, nil
 }
 
-// Pass only the members the request sets, so the MPL rejects none or both.
+// Pass only the members the request sets, so the MPL rejects missing ones.
 func (s *appState) createRequiredEncryptionContextCmm(ctx context.Context, m cbor.Map) (cbor.Value, *serverError) {
 	r := reqReader{m: m}
-	input := mpltypes.CreateRequiredEncryptionContextCMMInput{
-		RequiredEncryptionContextKeys: r.stringList("requiredEncryptionContextKeys"),
+	input := mpltypes.CreateRequiredEncryptionContextCMMInput{}
+	if r.present("requiredEncryptionContextKeys") {
+		input.RequiredEncryptionContextKeys = r.stringList("requiredEncryptionContextKeys")
 	}
 	if r.err != nil {
 		return nil, generic("%v", r.err)
