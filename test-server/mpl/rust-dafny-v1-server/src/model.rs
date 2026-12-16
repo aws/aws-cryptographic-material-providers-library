@@ -124,8 +124,12 @@ pub struct CreateRequiredEncryptionContextCmmRequest {
     pub underlying_cmm_id: Option<String>,
     #[serde(rename = "keyringId", default, skip_serializing_if = "Option::is_none")]
     pub keyring_id: Option<String>,
-    #[serde(rename = "requiredEncryptionContextKeys")]
-    pub required_encryption_context_keys: Vec<String>,
+    #[serde(
+        rename = "requiredEncryptionContextKeys",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub required_encryption_context_keys: Option<Vec<String>>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

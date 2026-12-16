@@ -356,7 +356,7 @@ impl AppState {
         Ok(CreateDefaultCmmResponse { cmm_id: id })
     }
 
-    /// Pass only the members the request sets, so the MPL rejects none or both.
+    /// Pass only the members the request sets, so the MPL rejects missing ones.
     pub async fn create_required_encryption_context_cmm(
         &self,
         req: CreateRequiredEncryptionContextCmmRequest,
@@ -376,7 +376,7 @@ impl AppState {
             .create_required_encryption_context_cmm()
             .set_underlying_cmm(underlying_cmm)
             .set_keyring(keyring)
-            .required_encryption_context_keys(req.required_encryption_context_keys)
+            .set_required_encryption_context_keys(req.required_encryption_context_keys)
             .send()
             .await
             .map_err(mpl_err)?;
