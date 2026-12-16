@@ -122,13 +122,14 @@ internal sealed class Handlers
         return Model.Write(new Dictionary<string, object> { ["cmmId"] = Register(_cmms, cmm) });
     }
 
-    /// Pass only the members the request sets, so the MPL rejects none or both.
+    /// Pass only the members the request sets, so the MPL rejects missing ones.
     private byte[] CreateRequiredEncryptionContextCmm(Dictionary<string, object> request)
     {
-        var input = new CreateRequiredEncryptionContextCMMInput
+        var input = new CreateRequiredEncryptionContextCMMInput();
+        if (Model.Present(request, "requiredEncryptionContextKeys"))
         {
-            RequiredEncryptionContextKeys = Model.StringList(request, "requiredEncryptionContextKeys"),
-        };
+            input.RequiredEncryptionContextKeys = Model.StringList(request, "requiredEncryptionContextKeys");
+        }
         if (Model.Present(request, "underlyingCmmId"))
         {
             input.UnderlyingCMM = Lookup(_cmms, Model.Str(request, "underlyingCmmId"), "underlyingCmmId");
