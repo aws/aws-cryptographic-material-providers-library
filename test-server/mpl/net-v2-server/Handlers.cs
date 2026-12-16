@@ -354,6 +354,8 @@ internal sealed class Handlers
             ["plaintextDataKey"] = materials.PlaintextDataKey,
             ["signingKey"] = materials.SigningKey,
             ["symmetricSigningKeys"] = materials.SymmetricSigningKeys?.Cast<object>().ToList(),
+            ["requiredEncryptionContextKeys"] =
+                (materials.RequiredEncryptionContextKeys ?? new List<string>()).Cast<object>().ToList(),
         });
     }
 
