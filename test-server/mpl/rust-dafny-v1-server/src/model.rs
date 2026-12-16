@@ -112,6 +112,28 @@ pub struct CreateDefaultCmmResponse {
     pub cmm_id: String,
 }
 
+// ─── CreateRequiredEncryptionContextCmm ─────────────────────────────────────
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateRequiredEncryptionContextCmmRequest {
+    #[serde(
+        rename = "underlyingCmmId",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub underlying_cmm_id: Option<String>,
+    #[serde(rename = "keyringId", default, skip_serializing_if = "Option::is_none")]
+    pub keyring_id: Option<String>,
+    #[serde(rename = "requiredEncryptionContextKeys")]
+    pub required_encryption_context_keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CreateRequiredEncryptionContextCmmResponse {
+    #[serde(rename = "cmmId")]
+    pub cmm_id: String,
+}
+
 // ─── CreateKeyStoreClient ───────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -302,6 +324,8 @@ pub struct GetEncryptionMaterialsResponse {
         skip_serializing_if = "Option::is_none"
     )]
     pub symmetric_signing_keys: Option<Vec<serde_bytes::ByteBuf>>,
+    #[serde(rename = "requiredEncryptionContextKeys")]
+    pub required_encryption_context_keys: Vec<String>,
 }
 
 // ─── DecryptMaterials ───────────────────────────────────────────────────────
