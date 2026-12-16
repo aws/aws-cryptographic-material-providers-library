@@ -31,9 +31,9 @@
     "parts": {
       "java": 4,
       "rust-dafny": 2,
-      "go": 2,
+      "go": 4,
       "python": 4,
-      "net": 2
+      "net": 4
     }
   }
 }
