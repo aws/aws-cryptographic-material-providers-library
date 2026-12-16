@@ -52,6 +52,7 @@ internal sealed class Handlers
         "CreateRawAesKeyring" => CreateRawAesKeyring(request),
         "CreateStaticKeyring" => CreateStaticKeyring(request),
         "CreateDefaultCmm" => CreateDefaultCmm(request),
+        "CreateRequiredEncryptionContextCmm" => CreateRequiredEncryptionContextCmm(request),
         "CreateKeyStoreClient" => CreateKeyStoreClient(request),
         "CreateCryptographicMaterialsCache" => CreateCryptographicMaterialsCache(request),
         "CreateAwsKmsHierarchicalKeyring" => CreateAwsKmsHierarchicalKeyring(request),
@@ -118,6 +119,25 @@ internal sealed class Handlers
         var keyring = Lookup(_keyrings, Model.Str(request, "keyringId"), "keyringId");
         var cmm = Call(() => _mpl.CreateDefaultCryptographicMaterialsManager(
             new CreateDefaultCryptographicMaterialsManagerInput { Keyring = keyring }));
+        return Model.Write(new Dictionary<string, object> { ["cmmId"] = Register(_cmms, cmm) });
+    }
+
+    /// Pass only the members the request sets, so the MPL rejects none or both.
+    private byte[] CreateRequiredEncryptionContextCmm(Dictionary<string, object> request)
+    {
+        var input = new CreateRequiredEncryptionContextCMMInput
+        {
+            RequiredEncryptionContextKeys = Model.StringList(request, "requiredEncryptionContextKeys"),
+        };
+        if (Model.Present(request, "underlyingCmmId"))
+        {
+            input.UnderlyingCMM = Lookup(_cmms, Model.Str(request, "underlyingCmmId"), "underlyingCmmId");
+        }
+        if (Model.Present(request, "keyringId"))
+        {
+            input.Keyring = Lookup(_keyrings, Model.Str(request, "keyringId"), "keyringId");
+        }
+        var cmm = Call(() => _mpl.CreateRequiredEncryptionContextCMM(input));
         return Model.Write(new Dictionary<string, object> { ["cmmId"] = Register(_cmms, cmm) });
     }
 
