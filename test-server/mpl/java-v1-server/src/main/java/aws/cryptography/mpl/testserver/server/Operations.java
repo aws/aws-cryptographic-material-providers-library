@@ -190,14 +190,15 @@ final class Operations {
     return response;
   }
 
-  /** Pass only the members the request sets, so the MPL rejects none or both. */
+  /** Pass only the members the request sets, so the MPL rejects missing ones. */
   private ObjectNode createRequiredEncryptionContextCmm(JsonNode request) {
     CreateRequiredEncryptionContextCMMInput.Builder input =
-      CreateRequiredEncryptionContextCMMInput
-        .builder()
-        .requiredEncryptionContextKeys(
-          Cbor.stringList(request, "requiredEncryptionContextKeys")
-        );
+      CreateRequiredEncryptionContextCMMInput.builder();
+    if (Cbor.present(request, "requiredEncryptionContextKeys")) {
+      input.requiredEncryptionContextKeys(
+        Cbor.stringList(request, "requiredEncryptionContextKeys")
+      );
+    }
     if (Cbor.present(request, "underlyingCmmId")) {
       input.underlyingCMM(cmm(Cbor.string(request, "underlyingCmmId")));
     }
