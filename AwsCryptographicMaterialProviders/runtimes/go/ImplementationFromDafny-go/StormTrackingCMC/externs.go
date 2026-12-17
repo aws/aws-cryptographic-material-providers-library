@@ -56,7 +56,7 @@ func (cmc *StormTrackingCMC) GetCacheEntry_k(input AwsCryptographyMaterialProvid
 			return Companion_Default___.CreateGetCacheEntryFailure(AwsCryptographyMaterialProvidersTypes.Companion_Error_.Create_EntryDoesNotExist_(_dafny.SeqOfChars([]_dafny.Char("Entry doesn't exists")...)))
 		} else {
 			if DafnyTime.CurrentRelativeTimeMilli() <= maxInFlight {
-				time.Sleep(time.Duration(cmc.stormTracker.SleepMilli))
+				time.Sleep(time.Duration(cmc.stormTracker.SleepMilli) * time.Millisecond)
 			} else {
 				return Companion_Default___.CreateGetCacheEntryFailure(AwsCryptographyMaterialProvidersTypes.Companion_Error_.Create_InFlightTTLExceeded_(_dafny.SeqOfChars([]_dafny.Char("Storm cache inFlightTTL exceeded.")...)))
 			}
