@@ -3,7 +3,9 @@
     "raw-aes",
     "hierarchical",
     "default-cmm",
-    "static-keyring"
+    "static-keyring",
+    "cmc-types",
+    "cmc-operations"
   ],
-  "unsupportedFeatures": []
+  "unsupportedFeatures": ["test-clock"]
 }

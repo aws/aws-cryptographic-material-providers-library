@@ -124,6 +124,14 @@ func dispatch(state *appState, r *http.Request) (status int, body []byte) {
 		out, serr = state.createKeyStoreClient(ctx, req)
 	case "CreateCryptographicMaterialsCache":
 		out, serr = state.createCryptographicMaterialsCache(ctx, req)
+	case "PutCacheEntry":
+		out, serr = state.putCacheEntry(req)
+	case "GetCacheEntry":
+		out, serr = state.getCacheEntry(req)
+	case "DeleteCacheEntry":
+		out, serr = state.deleteCacheEntry(req)
+	case "UpdateUsageMetadata":
+		out, serr = state.updateUsageMetadata(req)
 	case "CreateAwsKmsHierarchicalKeyring":
 		out, serr = state.createAwsKmsHierarchicalKeyring(ctx, req)
 	case "InitializeEncryptionMaterials":

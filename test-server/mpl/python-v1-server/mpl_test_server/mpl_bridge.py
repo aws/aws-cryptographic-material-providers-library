@@ -39,6 +39,7 @@ from aws_cryptographic_material_providers.smithygenerated.aws_cryptography_mater
 )
 from aws_cryptographic_material_providers.smithygenerated.aws_cryptography_materialproviders.errors import (
     AwsCryptographicMaterialProvidersException,
+    EntryDoesNotExist,
 )
 from aws_cryptographic_material_providers.smithygenerated.aws_cryptography_materialproviders.references import (
     IBranchKeyIdSupplier,
@@ -465,15 +466,133 @@ def create_key_store_client(request):
 
 
 def create_cryptographic_materials_cache(request):
+    """The model's CacheType when the request has one, or else a Default cache of entryCapacity."""
+    if _present(request, "cache"):
+        cache_type = _cache_type_from_wire(_require(request, "cache", dict))
+    else:
+        cache_type = models.CacheTypeDefault(
+            models.DefaultCache(entry_capacity=_integer(request, "entryCapacity"))
+        )
     cache = _call(
         _CLIENT.create_cryptographic_materials_cache,
-        models.CreateCryptographicMaterialsCacheInput(
-            cache=models.CacheTypeDefault(
-                models.DefaultCache(entry_capacity=_integer(request, "entryCapacity"))
-            ),
-        ),
+        models.CreateCryptographicMaterialsCacheInput(cache=cache_type),
     )
     return {"cacheId": _register(_CACHES, cache)}
+
+
+def _optional_integer(request, name):
+    return _integer(request, name) if _present(request, name) else None
+
+
+def _cache_type_from_wire(wire):
+    """The model's CacheType union: exactly one member is set."""
+    if len(wire) != 1:
+        raise ServerError("cache must set exactly one member")
+    if _present(wire, "Default"):
+        c = _require(wire, "Default", dict)
+        return models.CacheTypeDefault(
+            models.DefaultCache(entry_capacity=_integer(c, "entryCapacity"))
+        )
+    if _present(wire, "No"):
+        return models.CacheTypeNo(models.NoCache())
+    if _present(wire, "SingleThreaded"):
+        c = _require(wire, "SingleThreaded", dict)
+        return models.CacheTypeSingleThreaded(
+            models.SingleThreadedCache(
+                entry_capacity=_integer(c, "entryCapacity"),
+                entry_pruning_tail_size=_optional_integer(c, "entryPruningTailSize"),
+            )
+        )
+    if _present(wire, "MultiThreaded"):
+        c = _require(wire, "MultiThreaded", dict)
+        return models.CacheTypeMultiThreaded(
+            models.MultiThreadedCache(
+                entry_capacity=_integer(c, "entryCapacity"),
+                entry_pruning_tail_size=_optional_integer(c, "entryPruningTailSize"),
+            )
+        )
+    if _present(wire, "StormTracking"):
+        c = _require(wire, "StormTracking", dict)
+        time_units = _string(c, "timeUnits") if _present(c, "timeUnits") else None
+        if time_units is not None and time_units not in models.TimeUnits.values:
+            raise ServerError(f"unknown time units: {time_units}")
+        return models.CacheTypeStormTracking(
+            models.StormTrackingCache(
+                entry_capacity=_integer(c, "entryCapacity"),
+                entry_pruning_tail_size=_optional_integer(c, "entryPruningTailSize"),
+                grace_period=_integer(c, "gracePeriod"),
+                grace_interval=_integer(c, "graceInterval"),
+                fan_out=_integer(c, "fanOut"),
+                in_flight_ttl=_integer(c, "inFlightTTL"),
+                sleep_milli=_integer(c, "sleepMilli"),
+                time_units=time_units,
+            )
+        )
+    raise ServerError("unknown cache member")
+
+
+def put_cache_entry(request):
+    cache = _lookup(_CACHES, request, "cacheId")
+    materials = _require(request, "materials", dict)
+    entry = models.PutCacheEntryInput(
+        identifier=_blob(request, "identifier"),
+        materials=models.MaterialsEncryption(
+            _encryption_materials_from_wire(_require(materials, "Encryption", dict))
+        ),
+        creation_time=_integer(request, "creationTime"),
+        expiry_time=_integer(request, "expiryTime"),
+        messages_used=_optional_integer(request, "messagesUsed"),
+        bytes_used=_optional_integer(request, "bytesUsed"),
+    )
+    _call(cache.put_cache_entry, entry)
+    return {}
+
+
+def get_cache_entry(request):
+    """A miss, which the MPL reports as EntryDoesNotExist, is a response with no entry."""
+    cache = _lookup(_CACHES, request, "cacheId")
+    get = models.GetCacheEntryInput(identifier=_blob(request, "identifier"))
+    def get_or_miss():
+        try:
+            return cache.get_cache_entry(get)
+        except EntryDoesNotExist:
+            return None
+
+    output = _call(get_or_miss)
+    if output is None:
+        return {}
+    if not isinstance(output.materials, models.MaterialsEncryption):
+        raise ServerError("the cache entry holds materials other than encryption materials")
+    return {
+        "entry": {
+            "materials": {"Encryption": _encryption_materials_to_wire(output.materials.value)},
+            "creationTime": output.creation_time,
+            "expiryTime": output.expiry_time,
+            "messagesUsed": output.messages_used,
+            "bytesUsed": output.bytes_used,
+        }
+    }
+
+
+def delete_cache_entry(request):
+    cache = _lookup(_CACHES, request, "cacheId")
+    _call(
+        cache.delete_cache_entry,
+        models.DeleteCacheEntryInput(identifier=_blob(request, "identifier")),
+    )
+    return {}
+
+
+def update_usage_metadata(request):
+    cache = _lookup(_CACHES, request, "cacheId")
+    _call(
+        cache.update_usage_metadata,
+        models.UpdateUsageMetadataInput(
+            identifier=_blob(request, "identifier"),
+            bytes_used=_integer(request, "bytesUsed"),
+        ),
+    )
+    return {}
 
 
 class _StaticBranchKeyIdSupplier(IBranchKeyIdSupplier):
@@ -629,6 +748,10 @@ OPERATIONS = {
     "CreateDefaultCmm": create_default_cmm,
     "CreateKeyStoreClient": create_key_store_client,
     "CreateCryptographicMaterialsCache": create_cryptographic_materials_cache,
+    "PutCacheEntry": put_cache_entry,
+    "GetCacheEntry": get_cache_entry,
+    "DeleteCacheEntry": delete_cache_entry,
+    "UpdateUsageMetadata": update_usage_metadata,
     "CreateAwsKmsHierarchicalKeyring": create_aws_kms_hierarchical_keyring,
     "InitializeEncryptionMaterials": initialize_encryption_materials,
     "InitializeDecryptionMaterials": initialize_decryption_materials,

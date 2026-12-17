@@ -199,16 +199,201 @@ pub struct MrDiscovery {
 
 // ─── CreateCryptographicMaterialsCache ──────────────────────────────────────
 
+/// `cache` picks the cache type; with only `entryCapacity`, the cache is a Default cache.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateCryptographicMaterialsCacheRequest {
-    #[serde(rename = "entryCapacity")]
-    pub entry_capacity: i32,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache: Option<CacheType>,
+    #[serde(
+        rename = "entryCapacity",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub entry_capacity: Option<i32>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CreateCryptographicMaterialsCacheResponse {
     #[serde(rename = "cacheId")]
     pub cache_id: String,
+}
+
+/// The `CacheType` union, decoded through [`CacheTypeWire`] like [`KmsConfiguration`].
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(try_from = "CacheTypeWire")]
+pub enum CacheType {
+    Default(DefaultCache),
+    No(NoCache),
+    SingleThreaded(LocalCache),
+    MultiThreaded(LocalCache),
+    StormTracking(StormTrackingCache),
+}
+
+#[derive(Deserialize)]
+struct CacheTypeWire {
+    #[serde(rename = "Default", default)]
+    default: Option<DefaultCache>,
+    #[serde(rename = "No", default)]
+    no: Option<NoCache>,
+    #[serde(rename = "SingleThreaded", default)]
+    single_threaded: Option<LocalCache>,
+    #[serde(rename = "MultiThreaded", default)]
+    multi_threaded: Option<LocalCache>,
+    #[serde(rename = "StormTracking", default)]
+    storm_tracking: Option<StormTrackingCache>,
+}
+
+impl TryFrom<CacheTypeWire> for CacheType {
+    type Error = String;
+
+    fn try_from(wire: CacheTypeWire) -> Result<Self, Self::Error> {
+        match (
+            wire.default,
+            wire.no,
+            wire.single_threaded,
+            wire.multi_threaded,
+            wire.storm_tracking,
+        ) {
+            (Some(c), None, None, None, None) => Ok(Self::Default(c)),
+            (None, Some(c), None, None, None) => Ok(Self::No(c)),
+            (None, None, Some(c), None, None) => Ok(Self::SingleThreaded(c)),
+            (None, None, None, Some(c), None) => Ok(Self::MultiThreaded(c)),
+            (None, None, None, None, Some(c)) => Ok(Self::StormTracking(c)),
+            _ => Err("cache must set exactly one member".to_owned()),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DefaultCache {
+    #[serde(rename = "entryCapacity")]
+    pub entry_capacity: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct NoCache {}
+
+/// `SingleThreadedCache` and `MultiThreadedCache`, which have the same members.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LocalCache {
+    #[serde(rename = "entryCapacity")]
+    pub entry_capacity: i32,
+    #[serde(
+        rename = "entryPruningTailSize",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub entry_pruning_tail_size: Option<i32>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct StormTrackingCache {
+    #[serde(rename = "entryCapacity")]
+    pub entry_capacity: i32,
+    #[serde(
+        rename = "entryPruningTailSize",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub entry_pruning_tail_size: Option<i32>,
+    #[serde(rename = "gracePeriod")]
+    pub grace_period: i32,
+    #[serde(rename = "graceInterval")]
+    pub grace_interval: i32,
+    #[serde(rename = "fanOut")]
+    pub fan_out: i32,
+    #[serde(rename = "inFlightTTL")]
+    pub in_flight_ttl: i32,
+    #[serde(rename = "sleepMilli")]
+    pub sleep_milli: i32,
+    #[serde(rename = "timeUnits", default, skip_serializing_if = "Option::is_none")]
+    pub time_units: Option<TimeUnits>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+pub enum TimeUnits {
+    Seconds,
+    Milliseconds,
+}
+
+// ─── PutCacheEntry / GetCacheEntry / DeleteCacheEntry / UpdateUsageMetadata ─
+
+/// The `CacheMaterials` union, whose one member is `Encryption`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CacheMaterials {
+    #[serde(rename = "Encryption")]
+    pub encryption: EncryptionMaterialsShape,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PutCacheEntryRequest {
+    #[serde(rename = "cacheId")]
+    pub cache_id: String,
+    #[serde(with = "serde_bytes")]
+    pub identifier: Vec<u8>,
+    pub materials: CacheMaterials,
+    /// Epoch seconds.
+    #[serde(rename = "creationTime")]
+    pub creation_time: i64,
+    /// Epoch seconds.
+    #[serde(rename = "expiryTime")]
+    pub expiry_time: i64,
+    #[serde(
+        rename = "messagesUsed",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub messages_used: Option<i32>,
+    #[serde(rename = "bytesUsed", default, skip_serializing_if = "Option::is_none")]
+    pub bytes_used: Option<i32>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct EmptyResponse {}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GetCacheEntryRequest {
+    #[serde(rename = "cacheId")]
+    pub cache_id: String,
+    #[serde(with = "serde_bytes")]
+    pub identifier: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GetCacheEntryResponse {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry: Option<CacheEntryShape>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CacheEntryShape {
+    pub materials: CacheMaterials,
+    #[serde(rename = "creationTime")]
+    pub creation_time: i64,
+    #[serde(rename = "expiryTime")]
+    pub expiry_time: i64,
+    #[serde(rename = "messagesUsed")]
+    pub messages_used: i32,
+    #[serde(rename = "bytesUsed")]
+    pub bytes_used: i32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DeleteCacheEntryRequest {
+    #[serde(rename = "cacheId")]
+    pub cache_id: String,
+    #[serde(with = "serde_bytes")]
+    pub identifier: Vec<u8>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UpdateUsageMetadataRequest {
+    #[serde(rename = "cacheId")]
+    pub cache_id: String,
+    #[serde(with = "serde_bytes")]
+    pub identifier: Vec<u8>,
+    #[serde(rename = "bytesUsed")]
+    pub bytes_used: i32,
 }
 
 // ─── CreateAwsKmsHierarchicalKeyring ────────────────────────────────────────

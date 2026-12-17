@@ -57,8 +57,12 @@ async fn dispatch(
     // JoinError here instead of dropping the connection.
     let outcome = match tokio::spawn(run(state, operation, body)).await {
         Ok(outcome) => outcome,
-        Err(e) if e.is_panic() => Err(ServerError::crash(crate::control::panic_message(e.into_panic()))),
-        Err(e) => Err(ServerError::generic(format!("the operation did not finish: {e}"))),
+        Err(e) if e.is_panic() => Err(ServerError::crash(crate::control::panic_message(
+            e.into_panic(),
+        ))),
+        Err(e) => Err(ServerError::generic(format!(
+            "the operation did not finish: {e}"
+        ))),
     };
 
     match outcome {
@@ -106,6 +110,34 @@ async fn run(state: Arc<AppState>, operation: String, body: Bytes) -> Result<Vec
                 Err(e) => Err(e),
             }
         }
+        "PutCacheEntry" => match decode::<PutCacheEntryRequest>(&body) {
+            Ok(req) => state
+                .put_cache_entry(req)
+                .await
+                .and_then(|resp| encode(&resp)),
+            Err(e) => Err(e),
+        },
+        "GetCacheEntry" => match decode::<GetCacheEntryRequest>(&body) {
+            Ok(req) => state
+                .get_cache_entry(req)
+                .await
+                .and_then(|resp| encode(&resp)),
+            Err(e) => Err(e),
+        },
+        "DeleteCacheEntry" => match decode::<DeleteCacheEntryRequest>(&body) {
+            Ok(req) => state
+                .delete_cache_entry(req)
+                .await
+                .and_then(|resp| encode(&resp)),
+            Err(e) => Err(e),
+        },
+        "UpdateUsageMetadata" => match decode::<UpdateUsageMetadataRequest>(&body) {
+            Ok(req) => state
+                .update_usage_metadata(req)
+                .await
+                .and_then(|resp| encode(&resp)),
+            Err(e) => Err(e),
+        },
         "CreateAwsKmsHierarchicalKeyring" => {
             match decode::<CreateAwsKmsHierarchicalKeyringRequest>(&body) {
                 Ok(req) => state
