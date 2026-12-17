@@ -37,25 +37,25 @@ import software.amazon.cryptography.materialproviders.model.DeleteCacheEntryInpu
 import software.amazon.cryptography.materialproviders.model.EncryptedDataKey;
 import software.amazon.cryptography.materialproviders.model.EncryptionMaterials;
 import software.amazon.cryptography.materialproviders.model.EntryDoesNotExist;
+import software.amazon.cryptography.materialproviders.model.GetBranchKeyIdInput;
+import software.amazon.cryptography.materialproviders.model.GetBranchKeyIdOutput;
 import software.amazon.cryptography.materialproviders.model.GetCacheEntryInput;
 import software.amazon.cryptography.materialproviders.model.GetCacheEntryOutput;
+import software.amazon.cryptography.materialproviders.model.GetEncryptionMaterialsInput;
+import software.amazon.cryptography.materialproviders.model.InitializeDecryptionMaterialsInput;
+import software.amazon.cryptography.materialproviders.model.InitializeEncryptionMaterialsInput;
 import software.amazon.cryptography.materialproviders.model.Materials;
 import software.amazon.cryptography.materialproviders.model.MultiThreadedCache;
 import software.amazon.cryptography.materialproviders.model.NoCache;
+import software.amazon.cryptography.materialproviders.model.OnDecryptInput;
+import software.amazon.cryptography.materialproviders.model.OnDecryptOutput;
+import software.amazon.cryptography.materialproviders.model.OnEncryptInput;
+import software.amazon.cryptography.materialproviders.model.OnEncryptOutput;
 import software.amazon.cryptography.materialproviders.model.PutCacheEntryInput;
 import software.amazon.cryptography.materialproviders.model.SingleThreadedCache;
 import software.amazon.cryptography.materialproviders.model.StormTrackingCache;
 import software.amazon.cryptography.materialproviders.model.TimeUnits;
 import software.amazon.cryptography.materialproviders.model.UpdateUsageMetadataInput;
-import software.amazon.cryptography.materialproviders.model.GetBranchKeyIdInput;
-import software.amazon.cryptography.materialproviders.model.GetBranchKeyIdOutput;
-import software.amazon.cryptography.materialproviders.model.GetEncryptionMaterialsInput;
-import software.amazon.cryptography.materialproviders.model.InitializeDecryptionMaterialsInput;
-import software.amazon.cryptography.materialproviders.model.InitializeEncryptionMaterialsInput;
-import software.amazon.cryptography.materialproviders.model.OnDecryptInput;
-import software.amazon.cryptography.materialproviders.model.OnDecryptOutput;
-import software.amazon.cryptography.materialproviders.model.OnEncryptInput;
-import software.amazon.cryptography.materialproviders.model.OnEncryptOutput;
 
 /**
  * Maps each TestServer operation to the Java MaterialProviders client. Keyrings
@@ -315,7 +315,10 @@ final class Operations {
       return CacheType
         .builder()
         .Default(
-          DefaultCache.builder().entryCapacity(intValue(c, "entryCapacity")).build()
+          DefaultCache
+            .builder()
+            .entryCapacity(intValue(c, "entryCapacity"))
+            .build()
         )
         .build();
     }
@@ -394,12 +397,13 @@ final class Operations {
     ICryptographicMaterialsCache cache = cache(Cbor.string(request, "cacheId"));
     GetCacheEntryOutput output;
     try {
-      output = cache.GetCacheEntry(
-        GetCacheEntryInput
-          .builder()
-          .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
-          .build()
-      );
+      output =
+        cache.GetCacheEntry(
+          GetCacheEntryInput
+            .builder()
+            .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
+            .build()
+        );
     } catch (EntryDoesNotExist miss) {
       return Cbor.object();
     }
@@ -425,23 +429,25 @@ final class Operations {
   }
 
   private ObjectNode deleteCacheEntry(JsonNode request) {
-    cache(Cbor.string(request, "cacheId")).DeleteCacheEntry(
-      DeleteCacheEntryInput
-        .builder()
-        .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
-        .build()
-    );
+    cache(Cbor.string(request, "cacheId"))
+      .DeleteCacheEntry(
+        DeleteCacheEntryInput
+          .builder()
+          .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
+          .build()
+      );
     return Cbor.object();
   }
 
   private ObjectNode updateUsageMetadata(JsonNode request) {
-    cache(Cbor.string(request, "cacheId")).UpdateUsageMetadata(
-      UpdateUsageMetadataInput
-        .builder()
-        .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
-        .bytesUsed(intValue(request, "bytesUsed"))
-        .build()
-    );
+    cache(Cbor.string(request, "cacheId"))
+      .UpdateUsageMetadata(
+        UpdateUsageMetadataInput
+          .builder()
+          .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
+          .bytesUsed(intValue(request, "bytesUsed"))
+          .build()
+      );
     return Cbor.object();
   }
 
