@@ -23,6 +23,30 @@
         "only": "RawAESKeyring_Compile",
         "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateRawAesKeyring"
       }
+    },
+    {
+      "component": "required-encryption-context-cmm",
+      "tests": "RequiredEncryptionContextCmmTest",
+      "java": {
+        "only": "*/dafny-generated/RequiredEncryptionContextCMM_Compile/*",
+        "roots": "RequiredEncryptionContextCMM_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default#CreateRequiredEncryptionContextCMM"
+      },
+      "rust-dafny": {
+        "only": "_RequiredEncryptionContextCMM_Compile",
+        "roots": "_RequiredEncryptionContextCMM_Compile::*,_AwsCryptographyMaterialProvidersOperations_Compile::CreateRequiredEncryptionContextCMM"
+      },
+      "go": {
+        "only": "RequiredEncryptionContextCMM",
+        "roots": "RequiredEncryptionContextCMM.*,AwsCryptographyMaterialProvidersOperations.CompanionStruct_Default___.CreateRequiredEncryptionContextCMM"
+      },
+      "python": {
+        "only": "RequiredEncryptionContextCMM",
+        "roots": "RequiredEncryptionContextCMM.*,AwsCryptographyMaterialProvidersOperations.default__.CreateRequiredEncryptionContextCMM"
+      },
+      "net": {
+        "only": "RequiredEncryptionContextCMM_Compile",
+        "roots": "RequiredEncryptionContextCMM_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateRequiredEncryptionContextCMM"
+      }
     }
   ]
 }

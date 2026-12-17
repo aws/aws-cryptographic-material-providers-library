@@ -356,6 +356,38 @@ impl AppState {
         Ok(CreateDefaultCmmResponse { cmm_id: id })
     }
 
+    /// Pass only the members the request sets, so the MPL rejects missing ones.
+    pub async fn create_required_encryption_context_cmm(
+        &self,
+        req: CreateRequiredEncryptionContextCmmRequest,
+    ) -> Result<CreateRequiredEncryptionContextCmmResponse, ServerError> {
+        let underlying_cmm = req
+            .underlying_cmm_id
+            .as_deref()
+            .map(|id| self.get_cmm(id))
+            .transpose()?;
+        let keyring = req
+            .keyring_id
+            .as_deref()
+            .map(|id| self.get_keyring(id))
+            .transpose()?;
+        let cmm = self
+            .client
+            .create_required_encryption_context_cmm()
+            .set_underlying_cmm(underlying_cmm)
+            .set_keyring(keyring)
+            .set_required_encryption_context_keys(req.required_encryption_context_keys)
+            .send()
+            .await
+            .map_err(mpl_err)?;
+        let id = uuid::Uuid::new_v4().to_string();
+        self.cmms
+            .lock()
+            .expect("cmms mutex")
+            .insert(id.clone(), cmm);
+        Ok(CreateRequiredEncryptionContextCmmResponse { cmm_id: id })
+    }
+
     pub async fn create_key_store_client(
         &self,
         req: CreateKeyStoreClientRequest,
@@ -571,6 +603,7 @@ impl AppState {
                 .ok_or_else(|| ServerError::mpl("no plaintext data key in materials"))?,
             signing_key: shape.signing_key,
             symmetric_signing_keys: shape.symmetric_signing_keys,
+            required_encryption_context_keys: shape.required_encryption_context_keys,
         })
     }
 

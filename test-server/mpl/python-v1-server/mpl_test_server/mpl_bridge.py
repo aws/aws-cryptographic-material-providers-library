@@ -414,6 +414,31 @@ def create_default_cmm(request):
     return {"cmmId": _register(_CMMS, cmm)}
 
 
+def create_required_encryption_context_cmm(request):
+    """Pass only the members the request sets, so the MPL rejects missing ones."""
+    cmm = _call(
+        _CLIENT.create_required_encryption_context_cmm,
+        models.CreateRequiredEncryptionContextCMMInput(
+            required_encryption_context_keys=(
+                _string_list(request, "requiredEncryptionContextKeys")
+                if _present(request, "requiredEncryptionContextKeys")
+                else None
+            ),
+            underlying_cmm=(
+                _lookup(_CMMS, request, "underlyingCmmId")
+                if _present(request, "underlyingCmmId")
+                else None
+            ),
+            keyring=(
+                _lookup(_KEYRINGS, request, "keyringId")
+                if _present(request, "keyringId")
+                else None
+            ),
+        ),
+    )
+    return {"cmmId": _register(_CMMS, cmm)}
+
+
 def _integer(request, name):
     # bool is an int subclass; the wire never sends one for an Integer member.
     value = _require(request, name, int)
@@ -587,6 +612,7 @@ def get_encryption_materials(request):
             "encryptionContext": dict(materials.encryption_context or {}),
             "encryptedDataKeys": _edks_to_wire(materials.encrypted_data_keys),
             "plaintextDataKey": bytes(materials.plaintext_data_key),
+            "requiredEncryptionContextKeys": list(materials.required_encryption_context_keys or []),
             "signingKey": _bytes_or_none(materials.signing_key),
             "symmetricSigningKeys": (
                 [bytes(k) for k in materials.symmetric_signing_keys]
@@ -627,6 +653,7 @@ OPERATIONS = {
     "CreateRawAesKeyring": create_raw_aes_keyring,
     "CreateStaticKeyring": create_static_keyring,
     "CreateDefaultCmm": create_default_cmm,
+    "CreateRequiredEncryptionContextCmm": create_required_encryption_context_cmm,
     "CreateKeyStoreClient": create_key_store_client,
     "CreateCryptographicMaterialsCache": create_cryptographic_materials_cache,
     "CreateAwsKmsHierarchicalKeyring": create_aws_kms_hierarchical_keyring,
