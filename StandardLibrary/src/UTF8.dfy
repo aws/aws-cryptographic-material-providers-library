@@ -138,7 +138,7 @@ module {:extern "UTF8"} UTF8 {
     || ((s[0] == 0xF4) && (0x80 <= s[1] <= 0x8F) && (0x80 <= s[2] <= 0xBF) && (0x80 <= s[3] <= 0xBF))
   }
 
-  predicate ValidUTF8Range(a: seq<uint8>, lo: nat, hi: nat)
+  predicate {:vcs_split_on_every_assert} ValidUTF8Range(a: seq<uint8>, lo: nat, hi: nat)
     requires lo <= hi <= |a|
     decreases hi - lo
   {
@@ -213,6 +213,12 @@ module {:extern "UTF8"} UTF8 {
         i := i + 4;
       } else {
         assert i < hi;
+        ghost var r := a[i..hi];
+        assert !Uses1Byte(r);
+        assert !(2 <= |r| && Uses2Bytes(r));
+        assert !(3 <= |r| && Uses3Bytes(r));
+        assert !(4 <= |r| && Uses4Bytes(r));
+        assert !ValidUTF8Range(a, i, hi);
         return false;
       }
     }
@@ -220,7 +226,7 @@ module {:extern "UTF8"} UTF8 {
     return true;
   }
 
-  predicate BoundedValidUTF8Range(a: seq64<uint8>, lo: uint64, hi: uint64)
+  predicate {:vcs_split_on_every_assert} BoundedValidUTF8Range(a: seq64<uint8>, lo: uint64, hi: uint64)
     requires lo <= hi <= |a| as uint64
     decreases hi - lo
   {
@@ -271,6 +277,12 @@ module {:extern "UTF8"} UTF8 {
         assert Uses4Bytes(a[i..hi]);
         i := i + 4;
       } else {
+        ghost var r := a[i..hi];
+        assert !Uses1Byte(r);
+        assert !(2 <= |r| && Uses2Bytes(r));
+        assert !(3 <= |r| && Uses3Bytes(r));
+        assert !(4 <= |r| && Uses4Bytes(r));
+        assert !ValidUTF8Range(a, i as nat, hi as nat);
         return false;
       }
     }
