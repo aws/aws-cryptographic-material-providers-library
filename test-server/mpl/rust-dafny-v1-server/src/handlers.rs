@@ -504,17 +504,26 @@ impl AppState {
         req: GetCacheEntryRequest,
     ) -> Result<GetCacheEntryResponse, ServerError> {
         let cache = self.get_cache(&req.cache_id)?;
-        let output = match cache
-            .get_cache_entry()
-            .identifier(Blob::new(req.identifier))
-            .send()
-            .await
-        {
-            Ok(output) => output,
-            Err(aws_mpl_legacy::types::error::Error::EntryDoesNotExist { .. }) => {
-                return Ok(GetCacheEntryResponse { entry: None });
+        // A storm tracking get that waits for another caller blocks its thread with std::thread::sleep.
+        // Run it on a blocking thread, so waiting gets can't hold every Tokio worker
+        // while the put that would end their wait has no worker to run on.
+        let output = tokio::task::spawn_blocking(move || {
+            let result = tokio::runtime::Handle::current().block_on(
+                cache
+                    .get_cache_entry()
+                    .identifier(Blob::new(req.identifier))
+                    .send(),
+            );
+            match result {
+                Ok(output) => Ok(Some(output)),
+                Err(aws_mpl_legacy::types::error::Error::EntryDoesNotExist { .. }) => Ok(None),
+                Err(e) => Err(mpl_err(e)),
             }
-            Err(e) => return Err(mpl_err(e)),
+        })
+        .await
+        .map_err(|e| ServerError::generic(format!("the GetCacheEntry task failed: {e}")))??;
+        let Some(output) = output else {
+            return Ok(GetCacheEntryResponse { entry: None });
         };
         let Some(aws_mpl_legacy::types::Materials::Encryption(materials)) = output.materials else {
             return Err(ServerError::generic(
