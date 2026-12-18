@@ -41,7 +41,9 @@ public final class ServerMain {
       0
     );
     http.createContext("/", server::handle);
-    http.setExecutor(Executors.newFixedThreadPool(4));
+    // A storm tracking cache holds a waiting get's thread until another call puts the entry,
+    // so the server needs a thread for every call that a test sends at once.
+    http.setExecutor(Executors.newCachedThreadPool());
     http.start();
     System.out.println(
       "MPL TestServer (java) listening on http://127.0.0.1:" + port

@@ -54,6 +54,10 @@ internal sealed class Handlers
         "CreateDefaultCmm" => CreateDefaultCmm(request),
         "CreateKeyStoreClient" => CreateKeyStoreClient(request),
         "CreateCryptographicMaterialsCache" => CreateCryptographicMaterialsCache(request),
+        "PutCacheEntry" => PutCacheEntry(request),
+        "GetCacheEntry" => GetCacheEntry(request),
+        "DeleteCacheEntry" => DeleteCacheEntry(request),
+        "UpdateUsageMetadata" => UpdateUsageMetadata(request),
         "CreateAwsKmsHierarchicalKeyring" => CreateAwsKmsHierarchicalKeyring(request),
         "InitializeEncryptionMaterials" => InitializeEncryptionMaterials(request),
         "InitializeDecryptionMaterials" => InitializeDecryptionMaterials(request),
@@ -61,6 +65,7 @@ internal sealed class Handlers
         "OnDecrypt" => OnDecrypt(request),
         "GetEncryptionMaterials" => GetEncryptionMaterials(request),
         "DecryptMaterials" => DecryptMaterials(request),
+        "GetProcessCpuTime" => GetProcessCpuTime(),
         _ => throw ServerErrorException.Generic($"unknown operation: {operation}"),
     };
 
@@ -179,14 +184,185 @@ internal sealed class Handlers
         throw ServerErrorException.Generic("unknown kmsConfiguration member");
     }
 
+    /// The model's CacheType when the request has one, or else a Default cache of entryCapacity.
     private byte[] CreateCryptographicMaterialsCache(Dictionary<string, object> request)
     {
         var input = new CreateCryptographicMaterialsCacheInput
         {
-            Cache = new CacheType { Default = new DefaultCache { EntryCapacity = Int(request, "entryCapacity") } },
+            Cache = Model.Present(request, "cache")
+                ? CacheTypeFromWire(Model.Map(request, "cache"))
+                : new CacheType { Default = new DefaultCache { EntryCapacity = Int(request, "entryCapacity") } },
         };
         var cache = Call(() => _mpl.CreateCryptographicMaterialsCache(input));
         return Model.Write(new Dictionary<string, object> { ["cacheId"] = Register(_caches, cache) });
+    }
+
+    /// The model's CacheType union: exactly one member is set.
+    private static CacheType CacheTypeFromWire(Dictionary<string, object> wire)
+    {
+        if (wire.Count != 1)
+        {
+            throw ServerErrorException.Generic("cache must set exactly one member");
+        }
+        if (Model.Present(wire, "Default"))
+        {
+            var c = Model.Map(wire, "Default");
+            return new CacheType { Default = new DefaultCache { EntryCapacity = Int(c, "entryCapacity") } };
+        }
+        if (Model.Present(wire, "No"))
+        {
+            return new CacheType { No = new NoCache() };
+        }
+        if (Model.Present(wire, "SingleThreaded"))
+        {
+            var c = Model.Map(wire, "SingleThreaded");
+            var cache = new SingleThreadedCache { EntryCapacity = Int(c, "entryCapacity") };
+            if (Model.Present(c, "entryPruningTailSize"))
+            {
+                cache.EntryPruningTailSize = Int(c, "entryPruningTailSize");
+            }
+            return new CacheType { SingleThreaded = cache };
+        }
+        if (Model.Present(wire, "MultiThreaded"))
+        {
+            var c = Model.Map(wire, "MultiThreaded");
+            var cache = new MultiThreadedCache { EntryCapacity = Int(c, "entryCapacity") };
+            if (Model.Present(c, "entryPruningTailSize"))
+            {
+                cache.EntryPruningTailSize = Int(c, "entryPruningTailSize");
+            }
+            return new CacheType { MultiThreaded = cache };
+        }
+        if (Model.Present(wire, "StormTracking"))
+        {
+            var c = Model.Map(wire, "StormTracking");
+            var cache = new StormTrackingCache
+            {
+                EntryCapacity = Int(c, "entryCapacity"),
+                GracePeriod = Int(c, "gracePeriod"),
+                GraceInterval = Int(c, "graceInterval"),
+                FanOut = Int(c, "fanOut"),
+                InFlightTTL = Int(c, "inFlightTTL"),
+                SleepMilli = Int(c, "sleepMilli"),
+            };
+            if (Model.Present(c, "entryPruningTailSize"))
+            {
+                cache.EntryPruningTailSize = Int(c, "entryPruningTailSize");
+            }
+            if (Model.Present(c, "timeUnits"))
+            {
+                cache.TimeUnits = Constant<TimeUnits>(Model.Str(c, "timeUnits"), "time units");
+            }
+            return new CacheType { StormTracking = cache };
+        }
+        throw ServerErrorException.Generic("unknown cache member");
+    }
+
+    private ICryptographicMaterialsCache Cache(Dictionary<string, object> request) =>
+        Lookup(_caches, Model.Str(request, "cacheId"), "cacheId");
+
+    private byte[] PutCacheEntry(Dictionary<string, object> request)
+    {
+        var cache = Cache(request);
+        var input = new PutCacheEntryInput
+        {
+            Identifier = new MemoryStream(Model.Bytes(request, "identifier")),
+            Materials = new Materials
+            {
+                Encryption = EncryptionMaterialsFromWire(Model.Map(Model.Map(request, "materials"), "Encryption")),
+            },
+            CreationTime = Model.Long(request, "creationTime"),
+            ExpiryTime = Model.Long(request, "expiryTime"),
+        };
+        if (Model.Present(request, "messagesUsed"))
+        {
+            input.MessagesUsed = Int(request, "messagesUsed");
+        }
+        if (Model.Present(request, "bytesUsed"))
+        {
+            input.BytesUsed = Int(request, "bytesUsed");
+        }
+        Call(() =>
+        {
+            cache.PutCacheEntry(input);
+            return 0;
+        });
+        return Model.Write(new Dictionary<string, object>());
+    }
+
+    /// A miss, which the MPL reports as EntryDoesNotExist, is a response with no entry.
+    private byte[] GetCacheEntry(Dictionary<string, object> request)
+    {
+        var cache = Cache(request);
+        var input = new GetCacheEntryInput { Identifier = new MemoryStream(Model.Bytes(request, "identifier")) };
+        var output = Call(() =>
+        {
+            try
+            {
+                return cache.GetCacheEntry(input);
+            }
+            catch (EntryDoesNotExist)
+            {
+                return null;
+            }
+        });
+        if (output == null)
+        {
+            return Model.Write(new Dictionary<string, object>());
+        }
+        if (output.Materials.Encryption == null)
+        {
+            throw ServerErrorException.Generic("the cache entry holds materials other than encryption materials");
+        }
+        return Model.Write(new Dictionary<string, object>
+        {
+            ["entry"] = new Dictionary<string, object>
+            {
+                ["materials"] = new Dictionary<string, object>
+                {
+                    ["Encryption"] = EncryptionMaterialsToWire(output.Materials.Encryption),
+                },
+                ["creationTime"] = output.CreationTime,
+                ["expiryTime"] = output.ExpiryTime,
+                ["messagesUsed"] = (long)output.MessagesUsed,
+                ["bytesUsed"] = (long)output.BytesUsed,
+            },
+        });
+    }
+
+    // The user plus system CPU time that this server process has used.
+    private static byte[] GetProcessCpuTime()
+    {
+        var millis = (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        return Model.Write(new Dictionary<string, object> { ["cpuTimeMillis"] = millis });
+    }
+
+    private byte[] DeleteCacheEntry(Dictionary<string, object> request)
+    {
+        var cache = Cache(request);
+        var input = new DeleteCacheEntryInput { Identifier = new MemoryStream(Model.Bytes(request, "identifier")) };
+        Call(() =>
+        {
+            cache.DeleteCacheEntry(input);
+            return 0;
+        });
+        return Model.Write(new Dictionary<string, object>());
+    }
+
+    private byte[] UpdateUsageMetadata(Dictionary<string, object> request)
+    {
+        var cache = Cache(request);
+        var input = new UpdateUsageMetadataInput
+        {
+            Identifier = new MemoryStream(Model.Bytes(request, "identifier")),
+            BytesUsed = Int(request, "bytesUsed"),
+        };
+        Call(() =>
+        {
+            cache.UpdateUsageMetadata(input);
+            return 0;
+        });
+        return Model.Write(new Dictionary<string, object>());
     }
 
     private byte[] CreateAwsKmsHierarchicalKeyring(Dictionary<string, object> request)

@@ -3,6 +3,7 @@ package aws.cryptography.mpl.testserver.server;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.lang.management.ManagementFactory;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -33,17 +34,29 @@ import software.amazon.cryptography.materialproviders.model.CreateRawAesKeyringI
 import software.amazon.cryptography.materialproviders.model.DecryptMaterialsInput;
 import software.amazon.cryptography.materialproviders.model.DecryptionMaterials;
 import software.amazon.cryptography.materialproviders.model.DefaultCache;
+import software.amazon.cryptography.materialproviders.model.DeleteCacheEntryInput;
 import software.amazon.cryptography.materialproviders.model.EncryptedDataKey;
 import software.amazon.cryptography.materialproviders.model.EncryptionMaterials;
+import software.amazon.cryptography.materialproviders.model.EntryDoesNotExist;
 import software.amazon.cryptography.materialproviders.model.GetBranchKeyIdInput;
 import software.amazon.cryptography.materialproviders.model.GetBranchKeyIdOutput;
+import software.amazon.cryptography.materialproviders.model.GetCacheEntryInput;
+import software.amazon.cryptography.materialproviders.model.GetCacheEntryOutput;
 import software.amazon.cryptography.materialproviders.model.GetEncryptionMaterialsInput;
 import software.amazon.cryptography.materialproviders.model.InitializeDecryptionMaterialsInput;
 import software.amazon.cryptography.materialproviders.model.InitializeEncryptionMaterialsInput;
+import software.amazon.cryptography.materialproviders.model.Materials;
+import software.amazon.cryptography.materialproviders.model.MultiThreadedCache;
+import software.amazon.cryptography.materialproviders.model.NoCache;
 import software.amazon.cryptography.materialproviders.model.OnDecryptInput;
 import software.amazon.cryptography.materialproviders.model.OnDecryptOutput;
 import software.amazon.cryptography.materialproviders.model.OnEncryptInput;
 import software.amazon.cryptography.materialproviders.model.OnEncryptOutput;
+import software.amazon.cryptography.materialproviders.model.PutCacheEntryInput;
+import software.amazon.cryptography.materialproviders.model.SingleThreadedCache;
+import software.amazon.cryptography.materialproviders.model.StormTrackingCache;
+import software.amazon.cryptography.materialproviders.model.TimeUnits;
+import software.amazon.cryptography.materialproviders.model.UpdateUsageMetadataInput;
 
 /**
  * Maps each TestServer operation to the Java MaterialProviders client. Keyrings
@@ -79,6 +92,14 @@ final class Operations {
         return createKeyStoreClient(request);
       case "CreateCryptographicMaterialsCache":
         return createCryptographicMaterialsCache(request);
+      case "PutCacheEntry":
+        return putCacheEntry(request);
+      case "GetCacheEntry":
+        return getCacheEntry(request);
+      case "DeleteCacheEntry":
+        return deleteCacheEntry(request);
+      case "UpdateUsageMetadata":
+        return updateUsageMetadata(request);
       case "CreateAwsKmsHierarchicalKeyring":
         return createAwsKmsHierarchicalKeyring(request);
       case "InitializeEncryptionMaterials":
@@ -93,6 +114,8 @@ final class Operations {
         return getEncryptionMaterials(request);
       case "DecryptMaterials":
         return decryptMaterials(request);
+      case "GetProcessCpuTime":
+        return getProcessCpuTime();
       default:
         throw ModeledError.generic("unknown operation: " + operation);
     }
@@ -260,27 +283,184 @@ final class Operations {
     throw ModeledError.generic("unknown kmsConfiguration member");
   }
 
+  /**
+   * The model's CacheType when the request has one, or else a Default cache of
+   * entryCapacity.
+   */
   private ObjectNode createCryptographicMaterialsCache(JsonNode request) {
-    ICryptographicMaterialsCache cache =
+    CacheType cache = Cbor.present(request, "cache")
+      ? cacheTypeFromWire(Cbor.member(request, "cache"))
+      : CacheType
+        .builder()
+        .Default(
+          DefaultCache
+            .builder()
+            .entryCapacity(intValue(request, "entryCapacity"))
+            .build()
+        )
+        .build();
+    ICryptographicMaterialsCache created =
       materialProviders.CreateCryptographicMaterialsCache(
-        CreateCryptographicMaterialsCacheInput
-          .builder()
-          .cache(
-            CacheType
-              .builder()
-              .Default(
-                DefaultCache
-                  .builder()
-                  .entryCapacity(intValue(request, "entryCapacity"))
-                  .build()
-              )
-              .build()
-          )
-          .build()
+        CreateCryptographicMaterialsCacheInput.builder().cache(cache).build()
       );
     ObjectNode response = Cbor.object();
-    response.put("cacheId", register(caches, cache));
+    response.put("cacheId", register(caches, created));
     return response;
+  }
+
+  /** The model's CacheType union: exactly one member is set. */
+  private static CacheType cacheTypeFromWire(JsonNode wire) {
+    if (wire.size() != 1) {
+      throw ModeledError.generic("cache must set exactly one member");
+    }
+    if (Cbor.present(wire, "Default")) {
+      JsonNode c = Cbor.member(wire, "Default");
+      return CacheType
+        .builder()
+        .Default(
+          DefaultCache
+            .builder()
+            .entryCapacity(intValue(c, "entryCapacity"))
+            .build()
+        )
+        .build();
+    }
+    if (Cbor.present(wire, "No")) {
+      return CacheType.builder().No(NoCache.builder().build()).build();
+    }
+    if (Cbor.present(wire, "SingleThreaded")) {
+      JsonNode c = Cbor.member(wire, "SingleThreaded");
+      SingleThreadedCache.Builder cache = SingleThreadedCache
+        .builder()
+        .entryCapacity(intValue(c, "entryCapacity"));
+      if (Cbor.present(c, "entryPruningTailSize")) {
+        cache.entryPruningTailSize(intValue(c, "entryPruningTailSize"));
+      }
+      return CacheType.builder().SingleThreaded(cache.build()).build();
+    }
+    if (Cbor.present(wire, "MultiThreaded")) {
+      JsonNode c = Cbor.member(wire, "MultiThreaded");
+      MultiThreadedCache.Builder cache = MultiThreadedCache
+        .builder()
+        .entryCapacity(intValue(c, "entryCapacity"));
+      if (Cbor.present(c, "entryPruningTailSize")) {
+        cache.entryPruningTailSize(intValue(c, "entryPruningTailSize"));
+      }
+      return CacheType.builder().MultiThreaded(cache.build()).build();
+    }
+    if (Cbor.present(wire, "StormTracking")) {
+      JsonNode c = Cbor.member(wire, "StormTracking");
+      StormTrackingCache.Builder cache = StormTrackingCache
+        .builder()
+        .entryCapacity(intValue(c, "entryCapacity"))
+        .gracePeriod(intValue(c, "gracePeriod"))
+        .graceInterval(intValue(c, "graceInterval"))
+        .fanOut(intValue(c, "fanOut"))
+        .inFlightTTL(intValue(c, "inFlightTTL"))
+        .sleepMilli(intValue(c, "sleepMilli"));
+      if (Cbor.present(c, "entryPruningTailSize")) {
+        cache.entryPruningTailSize(intValue(c, "entryPruningTailSize"));
+      }
+      if (Cbor.present(c, "timeUnits")) {
+        cache.timeUnits(TimeUnits.valueOf(Cbor.string(c, "timeUnits")));
+      }
+      return CacheType.builder().StormTracking(cache.build()).build();
+    }
+    throw ModeledError.generic("unknown cache member");
+  }
+
+  private ObjectNode putCacheEntry(JsonNode request) {
+    PutCacheEntryInput.Builder input = PutCacheEntryInput
+      .builder()
+      .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
+      .materials(
+        Materials
+          .builder()
+          .Encryption(
+            encryptionMaterialsFromWire(
+              Cbor.member(Cbor.member(request, "materials"), "Encryption")
+            )
+          )
+          .build()
+      )
+      .creationTime(Cbor.longValue(request, "creationTime"))
+      .expiryTime(Cbor.longValue(request, "expiryTime"));
+    if (Cbor.present(request, "messagesUsed")) {
+      input.messagesUsed(intValue(request, "messagesUsed"));
+    }
+    if (Cbor.present(request, "bytesUsed")) {
+      input.bytesUsed(intValue(request, "bytesUsed"));
+    }
+    cache(Cbor.string(request, "cacheId")).PutCacheEntry(input.build());
+    return Cbor.object();
+  }
+
+  /** A miss, which the MPL reports as EntryDoesNotExist, is a response with no entry. */
+  private ObjectNode getCacheEntry(JsonNode request) {
+    ICryptographicMaterialsCache cache = cache(Cbor.string(request, "cacheId"));
+    GetCacheEntryOutput output;
+    try {
+      output =
+        cache.GetCacheEntry(
+          GetCacheEntryInput
+            .builder()
+            .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
+            .build()
+        );
+    } catch (EntryDoesNotExist miss) {
+      return Cbor.object();
+    }
+    if (output.materials().Encryption() == null) {
+      throw ModeledError.generic(
+        "the cache entry holds materials other than encryption materials"
+      );
+    }
+    ObjectNode materials = Cbor.object();
+    materials.set(
+      "Encryption",
+      encryptionMaterialsToWire(output.materials().Encryption())
+    );
+    ObjectNode entry = Cbor.object();
+    entry.set("materials", materials);
+    entry.put("creationTime", output.creationTime());
+    entry.put("expiryTime", output.expiryTime());
+    entry.put("messagesUsed", output.messagesUsed());
+    entry.put("bytesUsed", output.bytesUsed());
+    ObjectNode response = Cbor.object();
+    response.set("entry", entry);
+    return response;
+  }
+
+  /** The user plus system CPU time that this server process has used. */
+  private ObjectNode getProcessCpuTime() {
+    com.sun.management.OperatingSystemMXBean os =
+      (com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
+    ObjectNode response = Cbor.object();
+    response.put("cpuTimeMillis", os.getProcessCpuTime() / 1_000_000);
+    return response;
+  }
+
+  private ObjectNode deleteCacheEntry(JsonNode request) {
+    cache(Cbor.string(request, "cacheId"))
+      .DeleteCacheEntry(
+        DeleteCacheEntryInput
+          .builder()
+          .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
+          .build()
+      );
+    return Cbor.object();
+  }
+
+  private ObjectNode updateUsageMetadata(JsonNode request) {
+    cache(Cbor.string(request, "cacheId"))
+      .UpdateUsageMetadata(
+        UpdateUsageMetadataInput
+          .builder()
+          .identifier(ByteBuffer.wrap(Cbor.blob(request, "identifier")))
+          .bytesUsed(intValue(request, "bytesUsed"))
+          .build()
+      );
+    return Cbor.object();
   }
 
   private ObjectNode createAwsKmsHierarchicalKeyring(JsonNode request) {

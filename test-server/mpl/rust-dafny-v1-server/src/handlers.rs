@@ -164,6 +164,54 @@ fn mpl_err(e: impl std::fmt::Display) -> ServerError {
     ServerError::mpl(e.to_string())
 }
 
+/// The MPL's `CacheType` for the model's.
+fn cache_type(cache: crate::model::CacheType) -> Result<CacheType, ServerError> {
+    use aws_mpl_legacy::types::{
+        MultiThreadedCache, NoCache, SingleThreadedCache, StormTrackingCache, TimeUnits,
+    };
+    Ok(match cache {
+        crate::model::CacheType::Default(c) => CacheType::Default(
+            DefaultCache::builder()
+                .entry_capacity(c.entry_capacity)
+                .build()
+                .map_err(mpl_err)?,
+        ),
+        crate::model::CacheType::No(crate::model::NoCache {}) => {
+            CacheType::No(NoCache::builder().build().map_err(mpl_err)?)
+        }
+        crate::model::CacheType::SingleThreaded(c) => CacheType::SingleThreaded(
+            SingleThreadedCache::builder()
+                .entry_capacity(c.entry_capacity)
+                .set_entry_pruning_tail_size(c.entry_pruning_tail_size)
+                .build()
+                .map_err(mpl_err)?,
+        ),
+        crate::model::CacheType::MultiThreaded(c) => CacheType::MultiThreaded(
+            MultiThreadedCache::builder()
+                .entry_capacity(c.entry_capacity)
+                .set_entry_pruning_tail_size(c.entry_pruning_tail_size)
+                .build()
+                .map_err(mpl_err)?,
+        ),
+        crate::model::CacheType::StormTracking(c) => CacheType::StormTracking(
+            StormTrackingCache::builder()
+                .entry_capacity(c.entry_capacity)
+                .set_entry_pruning_tail_size(c.entry_pruning_tail_size)
+                .grace_period(c.grace_period)
+                .grace_interval(c.grace_interval)
+                .fan_out(c.fan_out)
+                .in_flight_ttl(c.in_flight_ttl)
+                .sleep_milli(c.sleep_milli)
+                .set_time_units(c.time_units.map(|units| match units {
+                    crate::model::TimeUnits::Seconds => TimeUnits::Seconds,
+                    crate::model::TimeUnits::Milliseconds => TimeUnits::Milliseconds,
+                }))
+                .build()
+                .map_err(mpl_err)?,
+        ),
+    })
+}
+
 /// An AWS SDK configuration for `region`, with credentials from the ambient
 /// provider chain.
 async fn sdk_config(region: String) -> aws_config::SdkConfig {
@@ -397,19 +445,26 @@ impl AppState {
         Ok(CreateKeyStoreClientResponse { key_store_id: id })
     }
 
+    /// The model's `CacheType` when the request has one, or else a Default cache of `entryCapacity`.
     pub async fn create_cryptographic_materials_cache(
         &self,
         req: CreateCryptographicMaterialsCacheRequest,
     ) -> Result<CreateCryptographicMaterialsCacheResponse, ServerError> {
+        let cache_type = match (req.cache, req.entry_capacity) {
+            (Some(cache), _) => cache_type(cache)?,
+            (None, Some(entry_capacity)) => cache_type(crate::model::CacheType::Default(
+                crate::model::DefaultCache { entry_capacity },
+            ))?,
+            (None, None) => {
+                return Err(ServerError::generic(
+                    "CreateCryptographicMaterialsCache needs cache or entryCapacity",
+                ));
+            }
+        };
         let cache = self
             .client
             .create_cryptographic_materials_cache()
-            .cache(CacheType::Default(
-                DefaultCache::builder()
-                    .entry_capacity(req.entry_capacity)
-                    .build()
-                    .map_err(mpl_err)?,
-            ))
+            .cache(cache_type)
             .send()
             .await
             .map_err(mpl_err)?;
@@ -419,6 +474,108 @@ impl AppState {
             .expect("caches mutex")
             .insert(id.clone(), cache);
         Ok(CreateCryptographicMaterialsCacheResponse { cache_id: id })
+    }
+
+    pub async fn put_cache_entry(
+        &self,
+        req: PutCacheEntryRequest,
+    ) -> Result<EmptyResponse, ServerError> {
+        let cache = self.get_cache(&req.cache_id)?;
+        let materials = aws_mpl_legacy::types::Materials::Encryption(
+            self.shape_to_encryption_materials(req.materials.encryption),
+        );
+        cache
+            .put_cache_entry()
+            .identifier(Blob::new(req.identifier))
+            .materials(materials)
+            .creation_time(req.creation_time)
+            .expiry_time(req.expiry_time)
+            .set_messages_used(req.messages_used)
+            .set_bytes_used(req.bytes_used)
+            .send()
+            .await
+            .map_err(mpl_err)?;
+        Ok(EmptyResponse {})
+    }
+
+    /// A miss, which the MPL reports as `EntryDoesNotExist`, is a response with no entry.
+    pub async fn get_cache_entry(
+        &self,
+        req: GetCacheEntryRequest,
+    ) -> Result<GetCacheEntryResponse, ServerError> {
+        let cache = self.get_cache(&req.cache_id)?;
+        // A storm tracking get that waits for another caller blocks its thread with std::thread::sleep.
+        // Run it on a blocking thread, so waiting gets can't hold every Tokio worker
+        // while the put that would end their wait has no worker to run on.
+        let output = tokio::task::spawn_blocking(move || {
+            let result = tokio::runtime::Handle::current().block_on(
+                cache
+                    .get_cache_entry()
+                    .identifier(Blob::new(req.identifier))
+                    .send(),
+            );
+            match result {
+                Ok(output) => Ok(Some(output)),
+                Err(aws_mpl_legacy::types::error::Error::EntryDoesNotExist { .. }) => Ok(None),
+                Err(e) => Err(mpl_err(e)),
+            }
+        })
+        .await
+        .map_err(|e| ServerError::generic(format!("the GetCacheEntry task failed: {e}")))??;
+        let Some(output) = output else {
+            return Ok(GetCacheEntryResponse { entry: None });
+        };
+        let Some(aws_mpl_legacy::types::Materials::Encryption(materials)) = output.materials else {
+            return Err(ServerError::generic(
+                "the cache entry holds materials other than encryption materials",
+            ));
+        };
+        let missing =
+            |member: &str| ServerError::generic(format!("the cache entry has no {member}"));
+        Ok(GetCacheEntryResponse {
+            entry: Some(CacheEntryShape {
+                materials: CacheMaterials {
+                    encryption: encryption_materials_to_shape!(&materials)?,
+                },
+                creation_time: output
+                    .creation_time
+                    .ok_or_else(|| missing("creationTime"))?,
+                expiry_time: output.expiry_time.ok_or_else(|| missing("expiryTime"))?,
+                messages_used: output
+                    .messages_used
+                    .ok_or_else(|| missing("messagesUsed"))?,
+                bytes_used: output.bytes_used.ok_or_else(|| missing("bytesUsed"))?,
+            }),
+        })
+    }
+
+    pub async fn delete_cache_entry(
+        &self,
+        req: DeleteCacheEntryRequest,
+    ) -> Result<EmptyResponse, ServerError> {
+        let cache = self.get_cache(&req.cache_id)?;
+        cache
+            .delete_cache_entry()
+            .identifier(Blob::new(req.identifier))
+            .send()
+            .await
+            .map_err(mpl_err)?;
+        Ok(EmptyResponse {})
+    }
+
+    pub async fn update_usage_metadata(
+        &self,
+        req: UpdateUsageMetadataRequest,
+    ) -> Result<EmptyResponse, ServerError> {
+        let cache = self.get_cache(&req.cache_id)?;
+        cache
+            .update_usage_metadata()
+            .identifier(Blob::new(req.identifier))
+            .bytes_used(req.bytes_used)
+            .send()
+            .await
+            .map_err(mpl_err)?;
+        Ok(EmptyResponse {})
     }
 
     pub async fn create_aws_kms_hierarchical_keyring(
@@ -772,4 +929,12 @@ fn commitment_policy(policy: CommitmentPolicy) -> DafnyCommitmentPolicy {
             EsdkCommitmentPolicy::RequireEncryptRequireDecrypt
         }
     })
+}
+
+/// The user plus system CPU time that this server process has used.
+pub fn get_process_cpu_time() -> Result<GetProcessCpuTimeResponse, ServerError> {
+    let millis = cpu_time::ProcessTime::now().as_duration().as_millis();
+    let cpu_time_millis = i64::try_from(millis)
+        .map_err(|_| ServerError::generic("process CPU time does not fit in a Long"))?;
+    Ok(GetProcessCpuTimeResponse { cpu_time_millis })
 }

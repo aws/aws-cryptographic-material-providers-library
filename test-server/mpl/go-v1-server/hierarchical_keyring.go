@@ -8,7 +8,6 @@ package main
 
 import (
 	"context"
-	"math"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
@@ -94,28 +93,6 @@ func kmsConfigurationFromWire(w *reqReader) keystoretypes.KMSConfiguration {
 	}
 	w.fail("unknown kmsConfiguration member")
 	return nil
-}
-
-func (s *appState) createCryptographicMaterialsCache(ctx context.Context, m cbor.Map) (cbor.Value, *serverError) {
-	r := reqReader{m: m}
-	entryCapacity := r.int64("entryCapacity")
-	if r.err != nil {
-		return nil, generic("%v", r.err)
-	}
-	if entryCapacity < math.MinInt32 || entryCapacity > math.MaxInt32 {
-		return nil, generic("member entryCapacity is not an Integer: %d", entryCapacity)
-	}
-	cache, err := s.client.CreateCryptographicMaterialsCache(ctx, mpltypes.CreateCryptographicMaterialsCacheInput{
-		Cache: &mpltypes.CacheTypeMemberDefault{
-			Value: mpltypes.DefaultCache{EntryCapacity: int32(entryCapacity)},
-		},
-	})
-	if err != nil {
-		return nil, mplError(err.Error())
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	return cbor.Map{"cacheId": cbor.String(register(s.caches, cache))}, nil
 }
 
 func (s *appState) createAwsKmsHierarchicalKeyring(ctx context.Context, m cbor.Map) (cbor.Value, *serverError) {

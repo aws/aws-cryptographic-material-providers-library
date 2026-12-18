@@ -23,6 +23,56 @@
         "only": "RawAESKeyring_Compile",
         "roots": "RawAESKeyring_Compile.*,AwsCryptographyMaterialProvidersOperations_Compile.__default.CreateRawAesKeyring"
       }
+    },
+    {
+      "component": "local-cmc",
+      "tests": "CmcStatefulTest",
+      "reasons": "mpl/test-server/config/mutation-reasons/local-cmc.json",
+      "java": {
+        "only": "*/dafny-generated/LocalCMC_Compile/*",
+        "roots": "LocalCMC_Compile.*"
+      },
+      "rust-dafny": {
+        "only": "_LocalCMC_Compile",
+        "roots": "_LocalCMC_Compile::*"
+      },
+      "go": {
+        "only": "LocalCMC",
+        "roots": "LocalCMC.*"
+      },
+      "python": {
+        "only": "LocalCMC",
+        "roots": "LocalCMC.*"
+      },
+      "net": {
+        "only": "LocalCMC_Compile",
+        "roots": "LocalCMC_Compile.*"
+      }
+    },
+    {
+      "component": "storm-tracking-cmc",
+      "tests": "CmcStatefulTest",
+      "reasons": "mpl/test-server/config/mutation-reasons/storm-tracking-cmc.json",
+      "java": {
+        "only": "*/dafny-generated/StormTracker_Compile/*",
+        "roots": "StormTracker_Compile.*"
+      },
+      "rust-dafny": {
+        "only": "_StormTracker_Compile",
+        "roots": "_StormTracker_Compile::*"
+      },
+      "go": {
+        "only": "StormTracker",
+        "roots": "StormTracker.*"
+      },
+      "python": {
+        "only": "StormTracker",
+        "roots": "StormTracker.*"
+      },
+      "net": {
+        "only": "StormTracker_Compile",
+        "roots": "StormTracker_Compile.*"
+      }
     }
   ]
 }
