@@ -7,5 +7,5 @@
     "cmc-types",
     "cmc-operations"
   ],
-  "unsupportedFeatures": ["test-clock"]
+  "unsupportedFeatures": []
 }
