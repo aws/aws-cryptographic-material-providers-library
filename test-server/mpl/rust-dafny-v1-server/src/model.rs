@@ -351,6 +351,17 @@ pub struct PutCacheEntryRequest {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct EmptyResponse {}
 
+// ─── GetProcessCpuTime ──────────────────────────────────────────────────────
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct GetProcessCpuTimeRequest {}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct GetProcessCpuTimeResponse {
+    #[serde(rename = "cpuTimeMillis")]
+    pub cpu_time_millis: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GetCacheEntryRequest {
     #[serde(rename = "cacheId")]

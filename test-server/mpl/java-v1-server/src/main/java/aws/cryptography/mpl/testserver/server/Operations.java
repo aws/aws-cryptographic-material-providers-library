@@ -3,6 +3,7 @@ package aws.cryptography.mpl.testserver.server;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.lang.management.ManagementFactory;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
@@ -113,6 +114,8 @@ final class Operations {
         return getEncryptionMaterials(request);
       case "DecryptMaterials":
         return decryptMaterials(request);
+      case "GetProcessCpuTime":
+        return getProcessCpuTime();
       default:
         throw ModeledError.generic("unknown operation: " + operation);
     }
@@ -425,6 +428,15 @@ final class Operations {
     entry.put("bytesUsed", output.bytesUsed());
     ObjectNode response = Cbor.object();
     response.set("entry", entry);
+    return response;
+  }
+
+  /** The user plus system CPU time that this server process has used. */
+  private ObjectNode getProcessCpuTime() {
+    com.sun.management.OperatingSystemMXBean os =
+      (com.sun.management.OperatingSystemMXBean) ManagementFactory.getOperatingSystemMXBean();
+    ObjectNode response = Cbor.object();
+    response.put("cpuTimeMillis", os.getProcessCpuTime() / 1_000_000);
     return response;
   }
 

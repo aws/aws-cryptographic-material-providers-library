@@ -133,6 +133,7 @@ dependencies = [
  "aws-smithy-types",
  "axum",
  "ciborium",
+ "cpu-time",
  "serde",
  "serde_bytes",
  "tokio",

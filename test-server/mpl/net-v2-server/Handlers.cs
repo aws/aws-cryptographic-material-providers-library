@@ -65,6 +65,7 @@ internal sealed class Handlers
         "OnDecrypt" => OnDecrypt(request),
         "GetEncryptionMaterials" => GetEncryptionMaterials(request),
         "DecryptMaterials" => DecryptMaterials(request),
+        "GetProcessCpuTime" => GetProcessCpuTime(),
         _ => throw ServerErrorException.Generic($"unknown operation: {operation}"),
     };
 
@@ -327,6 +328,13 @@ internal sealed class Handlers
                 ["bytesUsed"] = (long)output.BytesUsed,
             },
         });
+    }
+
+    // The user plus system CPU time that this server process has used.
+    private static byte[] GetProcessCpuTime()
+    {
+        var millis = (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        return Model.Write(new Dictionary<string, object> { ["cpuTimeMillis"] = millis });
     }
 
     private byte[] DeleteCacheEntry(Dictionary<string, object> request)

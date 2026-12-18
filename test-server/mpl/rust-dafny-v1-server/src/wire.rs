@@ -187,6 +187,10 @@ async fn run(state: Arc<AppState>, operation: String, body: Bytes) -> Result<Vec
                 .and_then(|resp| encode(&resp)),
             Err(e) => Err(e),
         },
+        "GetProcessCpuTime" => match decode::<GetProcessCpuTimeRequest>(&body) {
+            Ok(_) => crate::handlers::get_process_cpu_time().and_then(|resp| encode(&resp)),
+            Err(e) => Err(e),
+        },
         other => Err(ServerError::generic(format!("unknown operation: {other}"))),
     }
 }

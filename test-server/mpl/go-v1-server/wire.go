@@ -146,6 +146,8 @@ func dispatch(state *appState, r *http.Request) (status int, body []byte) {
 		out, serr = state.getEncryptionMaterials(req)
 	case "DecryptMaterials":
 		out, serr = state.decryptMaterials(req)
+	case "GetProcessCpuTime":
+		out, serr = getProcessCpuTime()
 	default:
 		serr = generic("unknown operation: %s", operation)
 	}

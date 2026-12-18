@@ -15,6 +15,7 @@ handle is simply unknown there.
 """
 
 import threading
+import time
 import uuid
 
 import boto3
@@ -574,6 +575,11 @@ def get_cache_entry(request):
     }
 
 
+def get_process_cpu_time(request):
+    """The user plus system CPU time that this server process has used."""
+    return {"cpuTimeMillis": round(time.process_time() * 1000)}
+
+
 def delete_cache_entry(request):
     cache = _lookup(_CACHES, request, "cacheId")
     _call(
@@ -759,4 +765,5 @@ OPERATIONS = {
     "OnDecrypt": on_decrypt,
     "GetEncryptionMaterials": get_encryption_materials,
     "DecryptMaterials": decrypt_materials,
+    "GetProcessCpuTime": get_process_cpu_time,
 }
