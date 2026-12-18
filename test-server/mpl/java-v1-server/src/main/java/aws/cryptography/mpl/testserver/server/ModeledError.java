@@ -1,11 +1,12 @@
 package aws.cryptography.mpl.testserver.server;
 
-/** One of the two modeled TestServer errors, carrying its rpcv2Cbor shape id. */
+/** One of the modeled TestServer errors, carrying its rpcv2Cbor shape id. */
 final class ModeledError extends RuntimeException {
 
   enum Kind {
     GENERIC("GenericServerError"),
-    MPL("MPLClientError");
+    MPL("MPLClientError"),
+    CRASH("LibraryCrash");
 
     private final String shapeName;
 
@@ -31,6 +32,11 @@ final class ModeledError extends RuntimeException {
   /** A failure raised by the Material Providers Library. */
   static ModeledError mpl(String message) {
     return new ModeledError(Kind.MPL, message);
+  }
+
+  /** The MPL threw something that is not one of its errors, such as a NullPointerException. */
+  static ModeledError crash(Throwable thrown) {
+    return new ModeledError(Kind.CRASH, thrown.toString());
   }
 
   String typeId() {

@@ -11,13 +11,15 @@ using System.Net;
 
 namespace MplTestServer;
 
-// One of the two modeled TestServer errors: GenericServerError for framework
+// One of the modeled TestServer errors: GenericServerError for framework
 // failures (bad headers, unknown operation, malformed input, bad handle),
-// MPLClientError for a failure raised by the Material Providers Library.
+// MPLClientError for a failure raised by the Material Providers Library, and
+// LibraryCrash when the MPL throws something that is not one of its errors.
 internal sealed class ServerErrorException : Exception
 {
     internal const string GenericType = "aws.cryptography.mpl.testserver#GenericServerError";
     internal const string MplType = "aws.cryptography.mpl.testserver#MPLClientError";
+    internal const string CrashType = "aws.cryptography.mpl.testserver#LibraryCrash";
 
     internal string TypeId { get; }
 
@@ -29,6 +31,8 @@ internal sealed class ServerErrorException : Exception
     internal static ServerErrorException Generic(string message) => new(GenericType, message);
 
     internal static ServerErrorException Mpl(string message) => new(MplType, message);
+
+    internal static ServerErrorException Crash(Exception thrown) => new(CrashType, $"{thrown.GetType().FullName}: {thrown.Message}");
 }
 
 internal sealed class WireServer : IDisposable
@@ -82,7 +86,9 @@ internal sealed class WireServer : IDisposable
 
     private void Handle(HttpListenerContext context)
     {
-        var (status, body) = Dispatch(context.Request);
+        var (status, body) = context.Request.Url?.AbsolutePath == "/control/mutant"
+            ? SetMutant(context.Request)
+            : Dispatch(context.Request);
         var response = context.Response;
         try
         {
@@ -102,9 +108,30 @@ internal sealed class WireServer : IDisposable
         }
     }
 
+    // Answers POST /control/mutant: turns on the mutant whose id is the body. The mutation tool adds
+    // TestServerMutant.MutantSwitch to its copy of the library, so this server finds it by name and has
+    // no switch otherwise.
+    private static (int Status, byte[] Body) SetMutant(HttpListenerRequest request)
+    {
+        var type = AppDomain.CurrentDomain.GetAssemblies()
+            .Select(a => a.GetType("TestServerMutant.MutantSwitch"))
+            .FirstOrDefault(t => t != null);
+        if (type == null)
+        {
+            return (404, System.Text.Encoding.UTF8.GetBytes("this server has no mutant switch"));
+        }
+        using var reader = new StreamReader(request.InputStream);
+        if (!int.TryParse(reader.ReadToEnd().Trim(), out var id))
+        {
+            return (400, System.Text.Encoding.UTF8.GetBytes("bad mutant id"));
+        }
+        type.GetMethod("Set")!.Invoke(null, new object[] { id });
+        return (200, Array.Empty<byte>());
+    }
+
     // Runs one operation and returns the HTTP status and CBOR body. Every
-    // outcome is a modeled success response, a GenericServerError, or an
-    // MPLClientError.
+    // outcome is a modeled success response, a GenericServerError, an
+    // MPLClientError, or a LibraryCrash.
     private (int Status, byte[] Body) Dispatch(HttpListenerRequest request)
     {
         try
