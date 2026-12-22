@@ -34,7 +34,7 @@ jobs:
       java: ${{ steps.read.outputs.java }}
       generated: ${{ steps.read.outputs.generated }}
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
         with:
           sparse-checkout: .github
 
