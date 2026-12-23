@@ -28,8 +28,8 @@ use aws_mpl_legacy::types::keyring::{Keyring, KeyringRef};
 use aws_mpl_legacy::types::{
     AesWrappingAlg as DafnyAesWrappingAlg, AlgorithmSuiteId as DafnyAlgorithmSuiteId,
     AlgorithmSuiteInfo, CacheType, CommitmentPolicy as DafnyCommitmentPolicy, DecryptionMaterials,
-    DefaultCache, EncryptedDataKey, EncryptionMaterials, EsdkAlgorithmSuiteId,
-    EsdkCommitmentPolicy, MaterialProvidersConfig,
+    DefaultCache, DiscoveryFilter as DafnyDiscoveryFilter, EncryptedDataKey, EncryptionMaterials,
+    EsdkAlgorithmSuiteId, EsdkCommitmentPolicy, MaterialProvidersConfig,
 };
 use aws_smithy_types::Blob;
 
@@ -191,6 +191,18 @@ async fn sdk_config(region: String) -> aws_config::SdkConfig {
         .region(aws_config::Region::new(region))
         .load()
         .await
+}
+
+/// A KMS keyring's client: no `kmsClient` gives the MPL no client.
+async fn keyring_kms_client(
+    config: Option<KmsClientConfig>,
+) -> Option<aws_mpl_legacy::deps::com_amazonaws_kms::client::Client> {
+    let KmsClientConfig { region, endpoint } = config?;
+    let mut kms_config = aws_sdk_kms::config::Builder::from(&sdk_config(region).await);
+    kms_config.set_endpoint_url(endpoint);
+    Some(aws_mpl_legacy::deps::com_amazonaws_kms::client::Client {
+        inner: aws_sdk_kms::Client::from_conf(kms_config.build()),
+    })
 }
 
 /// The model's `StaticBranchKeyIdSupplier`: the branch key id mapped to the
@@ -481,16 +493,7 @@ impl AppState {
         &self,
         req: CreateAwsKmsKeyringRequest,
     ) -> Result<CreateAwsKmsKeyringResponse, ServerError> {
-        let kms_client = match req.kms_client {
-            Some(KmsClientConfig { region, endpoint }) => {
-                let mut kms_config = aws_sdk_kms::config::Builder::from(&sdk_config(region).await);
-                kms_config.set_endpoint_url(endpoint);
-                Some(aws_mpl_legacy::deps::com_amazonaws_kms::client::Client {
-                    inner: aws_sdk_kms::Client::from_conf(kms_config.build()),
-                })
-            }
-            None => None,
-        };
+        let kms_client = keyring_kms_client(req.kms_client).await;
         let keyring = self
             .client
             .create_aws_kms_keyring()
@@ -506,6 +509,35 @@ impl AppState {
             .expect("keyrings mutex")
             .insert(id.clone(), keyring);
         Ok(CreateAwsKmsKeyringResponse { keyring_id: id })
+    }
+
+    pub async fn create_aws_kms_discovery_keyring(
+        &self,
+        req: CreateAwsKmsDiscoveryKeyringRequest,
+    ) -> Result<CreateAwsKmsDiscoveryKeyringResponse, ServerError> {
+        let kms_client = keyring_kms_client(req.kms_client).await;
+        let discovery_filter = req.discovery_filter.map(|filter| {
+            DafnyDiscoveryFilter::builder()
+                .set_account_ids(filter.account_ids)
+                .set_partition(filter.partition)
+                .build()
+                .expect("DiscoveryFilter builder has no required members")
+        });
+        let keyring = self
+            .client
+            .create_aws_kms_discovery_keyring()
+            .set_kms_client(kms_client)
+            .set_discovery_filter(discovery_filter)
+            .set_grant_tokens(req.grant_tokens)
+            .send()
+            .await
+            .map_err(mpl_err)?;
+        let id = uuid::Uuid::new_v4().to_string();
+        self.keyrings
+            .lock()
+            .expect("keyrings mutex")
+            .insert(id.clone(), keyring);
+        Ok(CreateAwsKmsDiscoveryKeyringResponse { keyring_id: id })
     }
 
     // ─── Materials initialization + keyring interface ───────────────────────

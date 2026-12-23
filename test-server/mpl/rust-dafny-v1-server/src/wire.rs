@@ -122,6 +122,15 @@ async fn run(state: Arc<AppState>, operation: String, body: Bytes) -> Result<Vec
                 .and_then(|resp| encode(&resp)),
             Err(e) => Err(e),
         },
+        "CreateAwsKmsDiscoveryKeyring" => {
+            match decode::<CreateAwsKmsDiscoveryKeyringRequest>(&body) {
+                Ok(req) => state
+                    .create_aws_kms_discovery_keyring(req)
+                    .await
+                    .and_then(|resp| encode(&resp)),
+                Err(e) => Err(e),
+            }
+        }
         "InitializeEncryptionMaterials" => {
             match decode::<InitializeEncryptionMaterialsRequest>(&body) {
                 Ok(req) => state

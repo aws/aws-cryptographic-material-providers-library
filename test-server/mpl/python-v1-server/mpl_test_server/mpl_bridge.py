@@ -541,28 +541,53 @@ def create_aws_kms_hierarchical_keyring(request):
     return {"keyringId": _register(_KEYRINGS, keyring)}
 
 
+def _optional_string_list(request, name):
+    return _string_list(request, name) if _present(request, name) else None
+
+
+def _kms_client_from_wire(request):
+    """A KMS client built from kmsClient, or None when kmsClient is absent."""
+    if not _present(request, "kmsClient"):
+        return None
+    wire = _require(request, "kmsClient", dict)
+    return boto3.client(
+        "kms",
+        region_name=_string(wire, "region"),
+        endpoint_url=(
+            _string(wire, "endpoint") if _present(wire, "endpoint") else None
+        ),
+    )
+
+
 def create_aws_kms_keyring(request):
-    grant_tokens = None
-    if _present(request, "grantTokens"):
-        grant_tokens = _string_list(request, "grantTokens")
-    kms_client = None
-    if _present(request, "kmsClient"):
-        wire = _require(request, "kmsClient", dict)
-        kms_client = boto3.client(
-            "kms",
-            region_name=_string(wire, "region"),
-            endpoint_url=(
-                _string(wire, "endpoint") if _present(wire, "endpoint") else None
-            ),
-        )
     keyring = _call(
         _CLIENT.create_aws_kms_keyring,
         models.CreateAwsKmsKeyringInput(
             kms_key_id=(
                 _string(request, "kmsKeyId") if _present(request, "kmsKeyId") else None
             ),
-            kms_client=kms_client,
-            grant_tokens=grant_tokens,
+            kms_client=_kms_client_from_wire(request),
+            grant_tokens=_optional_string_list(request, "grantTokens"),
+        ),
+    )
+    return {"keyringId": _register(_KEYRINGS, keyring)}
+
+
+def create_aws_kms_discovery_keyring(request):
+    discovery_filter = None
+    if _present(request, "discoveryFilter"):
+        wire = _require(request, "discoveryFilter", dict)
+        # An absent member reaches the MPL as None, so the MPL decides.
+        discovery_filter = models.DiscoveryFilter(
+            account_ids=_optional_string_list(wire, "accountIds"),
+            partition=_string(wire, "partition") if _present(wire, "partition") else None,
+        )
+    keyring = _call(
+        _CLIENT.create_aws_kms_discovery_keyring,
+        models.CreateAwsKmsDiscoveryKeyringInput(
+            kms_client=_kms_client_from_wire(request),
+            discovery_filter=discovery_filter,
+            grant_tokens=_optional_string_list(request, "grantTokens"),
         ),
     )
     return {"keyringId": _register(_KEYRINGS, keyring)}
@@ -678,6 +703,7 @@ OPERATIONS = {
     "CreateCryptographicMaterialsCache": create_cryptographic_materials_cache,
     "CreateAwsKmsHierarchicalKeyring": create_aws_kms_hierarchical_keyring,
     "CreateAwsKmsKeyring": create_aws_kms_keyring,
+    "CreateAwsKmsDiscoveryKeyring": create_aws_kms_discovery_keyring,
     "InitializeEncryptionMaterials": initialize_encryption_materials,
     "InitializeDecryptionMaterials": initialize_decryption_materials,
     "OnEncrypt": on_encrypt,
