@@ -32,10 +32,8 @@ permissions:
 jobs:
   test-server:
     name: TestServer
-    # TODO: point this and commons-ref at main once aws/aws-crypto-tools-commons#89 merges.
-    uses: aws/aws-crypto-tools-commons/.github/workflows/primitives-test-server-reusable.yml@lucmcdon/test-server-infra
+    uses: aws/aws-crypto-tools-commons/.github/workflows/primitives-test-server-reusable.yml@main
     with:
-      commons-ref: lucmcdon/test-server-infra
       checkout-languages: java,net,python,go,rust-dafny
       # The languages this repository holds. Their pairs run, and their servers record which lines each test runs.
       focus: java,net,python,go,rust-dafny
