@@ -51,20 +51,20 @@ module Constants {
   // UTF-8 encoded "aws-kms"
   const PROVIDER_ID: UTF8.ValidUTF8Bytes :=
     var s := [0x61, 0x77, 0x73, 0x2D, 0x6B, 0x6D, 0x73];
-    assert UTF8.ValidUTF8Range(s, 0, 7);
+    assert s == UTF8.EncodeAscii("aws-kms");
     s
 
   // UTF-8 encoded "aws-kms-hierarchy"
   const PROVIDER_ID_HIERARCHY:  UTF8.ValidUTF8Bytes :=
     var s := [0x61, 0x77, 0x73, 0x2D, 0x6B, 0x6D, 0x73,
               0x2D, 0x68, 0x69, 0x65, 0x72, 0x61, 0x72, 0x63, 0x68, 0x79];
-    assert UTF8.ValidUTF8Range(s, 0, 17);
+    assert s == UTF8.EncodeAscii("aws-kms-hierarchy");
     s
 
   // UTF-8 encoded "aws-kms-rsa"
   const RSA_PROVIDER_ID: UTF8.ValidUTF8Bytes :=
     var s := [ 0x61, 0x77, 0x73, 0x2d, 0x6b, 0x6d, 0x73, 0x2d, 0x72, 0x73, 0x61 ];
-    assert UTF8.ValidUTF8Range(s, 0, 11);
+    assert s == UTF8.EncodeAscii("aws-kms-rsa");
     s
 
   // UTF-8 Encoded "aws-kms-ecdh"
