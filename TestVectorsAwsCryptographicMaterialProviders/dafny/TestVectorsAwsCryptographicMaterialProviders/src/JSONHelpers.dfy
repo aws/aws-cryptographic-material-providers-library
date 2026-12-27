@@ -338,6 +338,7 @@ module {:options "-functionSyntax:4"} JSONHelpers {
     if |o| == 0 then
       1
     else
+      assert o[0].1 < o[0];
       Size(o[0].1) + SizeObject(o[1..])
   }
 }

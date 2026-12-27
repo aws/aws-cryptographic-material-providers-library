@@ -22,9 +22,11 @@ module {:extern "software.amazon.cryptography.keystore.internaldafny"} KeyStore 
   // There is no sensible default, so define something that passes verification but will fail at runtime
   function method DefaultKeyStoreConfig(): KeyStoreConfig
   {
+    var kmsKeyArn := "arn:aws:kms:us-east-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab";
+    assert |kmsKeyArn| == 75;
     KeyStoreConfig(
       ddbTableName := "None",
-      kmsConfiguration := KMSConfiguration.kmsKeyArn("arn:aws:kms:us-east-2:111122223333:key/1234abcd-12ab-34cd-56ef-1234567890ab"),
+      kmsConfiguration := KMSConfiguration.kmsKeyArn(kmsKeyArn),
       logicalKeyStoreName := "None",
       id := None,
       grantTokens := None,
