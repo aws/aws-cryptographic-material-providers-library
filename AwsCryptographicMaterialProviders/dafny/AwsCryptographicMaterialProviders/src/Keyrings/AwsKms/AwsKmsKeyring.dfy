@@ -583,6 +583,9 @@ module AwsKmsKeyring {
       assert LastDecrypt.output.value.KeyId == Some(awsKmsKey);
 
       assert decryptClosure.Ensures(Last(attempts).input, Success(SealedDecryptionMaterials), DropLast(attempts));
+      ghost var edk := Last(attempts).input;
+      assert edk == edksToAttempt[|attempts| - 1];
+      assert edk in input.encryptedDataKeys;
       return Success(Types.OnDecryptOutput(
                        materials := SealedDecryptionMaterials
                      ));
