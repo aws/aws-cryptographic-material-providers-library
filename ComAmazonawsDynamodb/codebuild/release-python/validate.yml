@@ -31,6 +31,26 @@ phases:
       - pyenv local 3.11
       - pip install "tox < 4.0"
       - pip install pytest
+      # Download this repository's own packages at $VERSION from SDK_INDEX_URL, with no
+      # dependencies, into a local package index. aws-cryptography-internal-dynamodb must be there; the
+      # others may not be published there yet, and then come from PyPI.
+      # Every pip install after this (including the ones tox runs, which inherit
+      # PIP_INDEX_URL and PIP_EXTRA_INDEX_URL) uses PyPI plus that local index, so no
+      # other package can come from SDK_INDEX_URL.
+      - |
+        STAGED="$CODEBUILD_SRC_DIR/staged-release-index"
+        rm -rf "$STAGED"
+        for name in aws-cryptography-internal-standard-library aws-cryptography-internal-primitives aws-cryptography-internal-kms aws-cryptography-internal-dynamodb aws-cryptographic-material-providers; do
+          mkdir -p "$STAGED/$name"
+          if env -u PIP_INDEX_URL -u PIP_EXTRA_INDEX_URL pip download --no-deps --only-binary=:all: --index-url "$SDK_INDEX_URL" --dest "$STAGED/$name" "$name==$VERSION"; then
+            (cd "$STAGED/$name" && for f in *.whl; do echo "<a href=\"$f\">$f</a>"; done > index.html)
+          else
+            rm -rf "$STAGED/$name"
+            if [ "$name" = "aws-cryptography-internal-dynamodb" ]; then echo "aws-cryptography-internal-dynamodb==$VERSION not found on $SDK_INDEX_URL"; exit 1; fi
+          fi
+        done
+      - export PIP_INDEX_URL=https://pypi.org/simple/
+      - export PIP_EXTRA_INDEX_URL="file://$CODEBUILD_SRC_DIR/staged-release-index"
       # Install the published artifact from PyPI.
       # The tests will use the installed package, not the local code.
       # The actual test code must be from local, since we don't publish tests.
